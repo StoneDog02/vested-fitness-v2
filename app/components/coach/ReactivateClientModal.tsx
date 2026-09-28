@@ -207,7 +207,7 @@ export default function ReactivateClientModal({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter client's email to confirm"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-light dark:border-davyGray rounded-md bg-white text-secondary placeholder:text-gray dark:bg-night dark:text-alabaster dark:placeholder:text-gray-light focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
                   required
                   disabled={isLoading}
                 />
