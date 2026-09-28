@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useFetcher } from "@remix-run/react";
 import Modal from "~/components/ui/Modal";
 import Button from "~/components/ui/Button";
@@ -9,7 +9,6 @@ type ReactivateResponse = {
   instructions?: string;
   tempPassword?: string;
   emailError?: string;
-  resetLink?: string;
   error?: string;
 };
 
@@ -41,13 +40,11 @@ export default function ReactivateClientModal({
   };
 
   const responseData = getResponseData();
-  const isLoading = fetcher.state === "submitting";
+  const isLoading = fetcher.state !== "idle";
   const isSuccess = responseData?.success || false;
   const error = responseData?.error || null;
-  
-  // Check if we have sensitive info that needs manual review
+
   const hasTempPassword = !!responseData?.tempPassword;
-  const hasResetLink = !!responseData?.resetLink;
   const hasEmailError = !!responseData?.emailError;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -72,19 +69,23 @@ export default function ReactivateClientModal({
     onClose();
   };
 
-  // Show success state
-  if (isSuccess && !showSuccess) {
+  useEffect(() => {
+    if (!isSuccess || showSuccess) return;
     setShowSuccess(true);
-    
-    // If there's sensitive info to review, don't auto-close
-    if (!hasTempPassword && !hasResetLink && !hasEmailError) {
-      setTimeout(() => {
-        handleClose();
-        // Reload the page to show updated client list
-        window.location.reload();
-      }, 3000);
-    }
-  }
+  }, [isSuccess, showSuccess]);
+
+  useEffect(() => {
+    if (!showSuccess || hasTempPassword || hasEmailError) return;
+
+    const timer = window.setTimeout(() => {
+      setEmail("");
+      setShowSuccess(false);
+      onClose();
+      window.location.reload();
+    }, 3000);
+
+    return () => window.clearTimeout(timer);
+  }, [showSuccess, hasTempPassword, hasEmailError, onClose]);
 
   if (!client) return null;
 
@@ -146,15 +147,6 @@ export default function ReactivateClientModal({
               </div>
             )}
 
-            {/* Show reset link for debugging */}
-            {responseData?.resetLink && (
-              <div className="mt-4 p-3 bg-purple-50 border border-purple-200 rounded-md">
-                <h4 className="font-semibold text-purple-900 mb-1">🔗 Debug - Reset Link Generated:</h4>
-                <p className="text-xs text-purple-700 break-all">{responseData.resetLink}</p>
-                <p className="text-xs text-purple-600 mt-1">If email doesn't arrive, client can use this link directly.</p>
-              </div>
-            )}
-
             {/* General sign-in help */}
             <div className="mt-4 p-3 bg-gray-50 border border-gray-200 rounded-md">
               <h4 className="font-semibold text-gray-900 mb-1">💡 If client has trouble signing in:</h4>
@@ -167,7 +159,7 @@ export default function ReactivateClientModal({
             </div>
 
             {/* Manual close button when there's important info */}
-            {(hasTempPassword || hasResetLink || hasEmailError) && (
+            {(hasTempPassword || hasEmailError) && (
               <div className="mt-6 text-center">
                 <Button
                   onClick={() => {
@@ -179,7 +171,7 @@ export default function ReactivateClientModal({
                   Close & Refresh
                 </Button>
                 <p className="text-xs text-gray-500 mt-2">
-                  Make sure to save any passwords or links above before closing
+                  Make sure to save any password above before closing
                 </p>
               </div>
             )}
@@ -193,7 +185,7 @@ export default function ReactivateClientModal({
               <ul className="list-disc list-inside text-sm text-gray-600 space-y-1 mb-4">
                 <li>Restore access to their account</li>
                 <li>Preserve all historical data (meal plans, workouts, progress)</li>
-                <li>Create a new login for the client</li>
+                <li>Keep their existing password</li>
                 <li>Send them a password reset email</li>
               </ul>
               

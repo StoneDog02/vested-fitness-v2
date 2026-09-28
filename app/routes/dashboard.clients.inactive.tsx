@@ -183,7 +183,7 @@ export default function InactiveClients() {
               <div key={client.id} className="relative">
                 <Link
                   to={`/dashboard/clients/${client.id}`}
-                  className="block p-4 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer group border border-gray-200 dark:border-gray-700"
+                  className="block p-4 pr-36 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors cursor-pointer group border border-gray-200 dark:border-gray-700"
                 >
                   <div className="flex flex-row items-center justify-between mb-3 gap-x-6 flex-wrap">
                     <p className="font-semibold text-lg group-hover:text-primary transition-colors whitespace-nowrap">{client.name}</p>
@@ -204,21 +204,18 @@ export default function InactiveClients() {
                       />
                     </svg>
                   </div>
-                  <div className="absolute top-4 right-4 z-10">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={e => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        handleReactivateClick(client);
-                      }}
-                      className="bg-green-600 hover:bg-green-700"
-                    >
-                      Reactivate
-                    </Button>
-                  </div>
                 </Link>
+                <div className="absolute top-4 right-4 z-10">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => handleReactivateClick(client)}
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    Reactivate
+                  </Button>
+                </div>
               </div>
             ))
           )}

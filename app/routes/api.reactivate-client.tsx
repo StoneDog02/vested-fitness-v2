@@ -1,10 +1,40 @@
 import { json, type ActionFunction } from "@remix-run/node";
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "~/lib/supabase";
+import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { resetPassword, type Database } from "~/lib/supabase";
 import { parse } from "cookie";
 import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import { getCurrentTimestampISO } from "~/lib/timezone";
+
+function generateTempPassword() {
+  return Math.random().toString(36).slice(-12) + "Aa1!";
+}
+
+async function findAuthUserByEmail(
+  supabaseAdmin: SupabaseClient<Database>,
+  email: string
+): Promise<{ user: User | null; error: { message: string } | null }> {
+  const target = email.toLowerCase();
+  const perPage = 200;
+
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+    if (error) {
+      return { user: null, error };
+    }
+
+    const users = data?.users ?? [];
+    const match = users.find((user) => user.email?.toLowerCase() === target);
+    if (match) {
+      return { user: match, error: null };
+    }
+    if (users.length < perPage) {
+      return { user: null, error: null };
+    }
+  }
+
+  return { user: null, error: null };
+}
 
 export const action: ActionFunction = async ({ request }) => {
   if (request.method !== "POST") {
@@ -79,7 +109,7 @@ export const action: ActionFunction = async ({ request }) => {
     // Get the inactive client and verify they belong to this coach
     const { data: client, error: clientError } = await supabaseAdmin
       .from("users")
-      .select("id, name, email, status, coach_id")
+      .select("id, name, email, status, coach_id, auth_id")
       .eq("id", clientId)
       .eq("coach_id", coach.id)
       .eq("status", "inactive")
@@ -94,132 +124,111 @@ export const action: ActionFunction = async ({ request }) => {
       return json({ error: "Email does not match client record" }, { status: 400 });
     }
 
-    // Handle auth account creation - check if user already exists
-    const tempPassword = Math.random().toString(36).slice(-12) + "Aa1!"; // Generate secure temp password
-    
-    let authUser = null;
-    let authUserId = null;
+    let authUserId = client.auth_id || null;
+    let authEmail = client.email.toLowerCase();
+    let createdNewAuthUser = false;
+    let tempPassword: string | null = null;
 
-    // First, try to create a new auth user
-    const { data: newAuthUser, error: createAuthError } = await supabaseAdmin.auth.admin.createUser({
-      email: email,
-      password: tempPassword,
-      email_confirm: true, // Auto-confirm email
-    });
+    if (authUserId) {
+      const { data: existingAuth, error: existingAuthError } = await supabaseAdmin.auth.admin.getUserById(authUserId);
+      if (existingAuthError || !existingAuth?.user) {
+        authUserId = null;
+      } else if (existingAuth.user.email) {
+        authEmail = existingAuth.user.email;
+      }
+    }
 
-    if (newAuthUser?.user) {
-      // Success - new auth user created
-      authUser = newAuthUser.user;
-      authUserId = newAuthUser.user.id;
-    } else if (createAuthError?.message?.includes("already been registered")) {
-      // User already exists - try to get the existing user
-      const { data: existingUsers, error: listError } = await supabaseAdmin.auth.admin.listUsers();
-      
+    if (!authUserId) {
+      const { user: existingUser, error: listError } = await findAuthUserByEmail(supabaseAdmin, client.email);
       if (listError) {
         console.error("Error listing existing users:", listError);
         return json({ error: "Failed to check existing auth accounts" }, { status: 500 });
       }
 
-      // Find the existing user by email
-      const existingUser = existingUsers.users.find(u => u.email === email);
-      
       if (existingUser) {
-        // Update the existing user's password
-        const { data: updatedUser, error: updateAuthError } = await supabaseAdmin.auth.admin.updateUserById(
-          existingUser.id,
-          { 
-            password: tempPassword,
-            email_confirm: true 
-          }
-        );
+        authUserId = existingUser.id;
+        if (existingUser.email) {
+          authEmail = existingUser.email;
+        }
+      } else {
+        tempPassword = generateTempPassword();
+        const { data: newAuthUser, error: createAuthError } = await supabaseAdmin.auth.admin.createUser({
+          email: client.email.toLowerCase(),
+          password: tempPassword,
+          email_confirm: true,
+        });
 
-        if (updateAuthError) {
-          console.error("Error updating existing auth user:", updateAuthError);
-          return json({ error: "Failed to update existing auth account" }, { status: 500 });
+        if (!newAuthUser?.user) {
+          console.error("Error creating auth user:", createAuthError);
+          return json({ error: "Failed to create auth account: " + (createAuthError?.message || "Unknown error") }, { status: 500 });
         }
 
-        authUser = updatedUser.user;
-        authUserId = existingUser.id;
-      } else {
-        console.error("User should exist but not found in list");
-        return json({ error: "Failed to locate existing auth account" }, { status: 500 });
+        authUserId = newAuthUser.user.id;
+        authEmail = newAuthUser.user.email || client.email.toLowerCase();
+        createdNewAuthUser = true;
       }
-    } else {
-      // Other error occurred
-      console.error("Error creating auth user:", createAuthError);
-      return json({ error: "Failed to create auth account: " + (createAuthError?.message || "Unknown error") }, { status: 500 });
     }
 
-    if (!authUserId) {
-      return json({ error: "Failed to get auth user ID" }, { status: 500 });
-    }
-
-    // Update the existing user record to link to auth account and reactivate
     const { error: updateError } = await supabaseAdmin
       .from("users")
       .update({
         auth_id: authUserId,
-        status: 'active',
+        status: "active",
         inactive_since: null,
-        updated_at: getCurrentTimestampISO()
+        updated_at: getCurrentTimestampISO(),
       })
       .eq("id", client.id);
 
     if (updateError) {
       console.error("Error updating user record:", updateError);
-      // Clean up the auth user we created (only if it's new)
-      if (newAuthUser?.user) {
+      if (createdNewAuthUser) {
         await supabaseAdmin.auth.admin.deleteUser(authUserId);
       }
       return json({ error: "Failed to reactivate client" }, { status: 500 });
     }
 
-    // Send password reset email so client can set their own password
-    const { data: resetData, error: resetError } = await supabaseAdmin.auth.admin.generateLink({
-      type: 'recovery',
-      email: email,
-    });
+    const redirectTo = new URL("/auth/update-password", request.url).href;
+    const { error: resetError } = await resetPassword(authEmail, redirectTo);
 
-    console.log("Password reset attempt:", { 
-      email, 
-      success: !resetError, 
-      error: resetError?.message,
-      hasResetLink: !!resetData?.properties?.action_link 
-    });
-
-    if (resetError) {
-      console.error("Error sending password reset:", resetError);
-      // Provide temp password as fallback
-      return json({ 
-        success: true, 
-        message: `${client.name} has been reactivated. Email delivery failed - using temporary password below.`,
-        tempPassword: tempPassword,
-        emailError: resetError.message,
-        instructions: `Email delivery failed (${resetError.message}). The client can sign in with the temporary password below, then change it in settings.`
-      });
-    }
-
-    // Always provide temp password as fallback due to email delivery issues
-    const emailSent = resetData?.properties?.action_link && !resetError;
-    
-    if (emailSent) {
-      return json({ 
-        success: true, 
+    if (!resetError) {
+      return json({
+        success: true,
         message: `${client.name} has been reactivated successfully! Password reset email sent.`,
-        instructions: `A password reset email has been sent to ${email}. If not received within 5 minutes, check spam/junk folder or use the temporary password below as backup.`,
-        tempPassword: tempPassword, // Always provide backup
-        resetLink: resetData.properties.action_link // Include for debugging
-      });
-    } else {
-      // No reset link or error occurred
-      return json({ 
-        success: true, 
-        message: `${client.name} has been reactivated. Email delivery failed - using temporary password.`,
-        tempPassword: tempPassword,
-        instructions: `Email delivery failed. The client can sign in with the temporary password below, then change it in settings.`,
-        emailError: (resetError as any)?.message || "No reset link generated"
+        instructions: createdNewAuthUser
+          ? `A password reset email has been sent to ${authEmail}. They can use that link to choose a password.`
+          : `A password reset email has been sent to ${authEmail}. They can also sign in with their existing password.`,
       });
     }
+
+    console.error("Error sending password reset:", resetError);
+
+    if (!tempPassword) {
+      tempPassword = generateTempPassword();
+      const { error: updateAuthError } = await supabaseAdmin.auth.admin.updateUserById(authUserId, {
+        password: tempPassword,
+        email_confirm: true,
+      });
+
+      if (updateAuthError) {
+        console.error("Error setting temporary password:", updateAuthError);
+        return json({
+          success: true,
+          message: `${client.name} has been reactivated. Email delivery failed.`,
+          emailError: resetError.message,
+          instructions: createdNewAuthUser
+            ? `Email delivery failed (${resetError.message}). Ask the client to use "Forgot Password?" on the sign-in page.`
+            : `Email delivery failed (${resetError.message}). The client can still sign in with their existing password, or use "Forgot Password?" on the sign-in page.`,
+        });
+      }
+    }
+
+    return json({
+      success: true,
+      message: `${client.name} has been reactivated. Email delivery failed - using temporary password below.`,
+      tempPassword,
+      emailError: resetError.message,
+      instructions: `Email delivery failed (${resetError.message}). The client can sign in with the temporary password below, then change it in settings.`,
+    });
 
   } catch (error) {
     console.error("Client reactivation error:", error);
