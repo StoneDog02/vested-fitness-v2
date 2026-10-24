@@ -1,5 +1,6 @@
 import { json, redirect , createCookie } from "@remix-run/node";
 import { Outlet, useLoaderData } from "@remix-run/react";
+import type { ShouldRevalidateFunction } from "@remix-run/react";
 import DashboardLayout from "~/components/layout/DashboardLayout";
 import { createClient } from "@supabase/supabase-js";
 import type { Database , UserRole } from "~/lib/supabase";
@@ -10,6 +11,65 @@ import type { LoaderFunctionArgs } from "@remix-run/node";
 import React from "react";
 import { UserContext } from "~/context/UserContext";
 import { extractAuthFromCookie, validateAndRefreshToken, getSupabaseCookieName } from "~/lib/supabase";
+
+const PARENT_LOADED_KEY = "kava-dashboard-parent-loaded-at";
+// Access tokens refresh inside a 5-minute expiry window. The parent loader is
+// what writes the new session cookie, so active dashboard use rechecks on that
+// same cadence. A longer gap resets before the token is close enough to refresh.
+const PARENT_AUTH_REFRESH_MS = 5 * 60 * 1000;
+
+function pagePathname(url: URL) {
+  return url.pathname.replace(/\.data$/, "");
+}
+
+function touchesAccountData(url: URL, formAction?: string | null) {
+  const path = pagePathname(url);
+  const target = `${path} ${formAction ?? ""}`;
+  return /settings\/payment|settings\/stripe-account|\/subscription|update-profile|change-password|delete-account/.test(
+    target
+  );
+}
+
+function shouldLoadInvoice(url: URL) {
+  const path = pagePathname(url);
+  return (
+    path === "/dashboard" ||
+    /settings\/payment|settings\/stripe-account|\/subscription/.test(path)
+  );
+}
+
+function parentAuthRefreshDue() {
+  try {
+    const last = Number(sessionStorage.getItem(PARENT_LOADED_KEY) || 0);
+    return !last || Date.now() - last >= PARENT_AUTH_REFRESH_MS;
+  } catch {
+    return false;
+  }
+}
+
+export const shouldRevalidate: ShouldRevalidateFunction = ({
+  formAction,
+  currentUrl,
+  nextUrl,
+  defaultShouldRevalidate,
+}) => {
+  if (
+    pagePathname(nextUrl) === "/dashboard" ||
+    touchesAccountData(currentUrl, formAction) ||
+    touchesAccountData(nextUrl, formAction)
+  ) {
+    return defaultShouldRevalidate;
+  }
+
+  if (
+    currentUrl.pathname.startsWith("/dashboard") &&
+    nextUrl.pathname.startsWith("/dashboard")
+  ) {
+    return parentAuthRefreshDue();
+  }
+
+  return defaultShouldRevalidate;
+};
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const cookies = parse(request.headers.get("cookie") || "");
@@ -107,7 +167,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     
     role = userData.role;
     user = userData;
-    if (userData.stripe_customer_id) {
+    if (userData.stripe_customer_id && shouldLoadInvoice(new URL(request.url))) {
       const stripeModule = await import("~/utils/stripe.server");
       currentInvoice = await stripeModule.getCurrentOpenInvoice(userData.stripe_customer_id);
     }
@@ -121,7 +181,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const responseData = { 
     role: role ?? null, 
     user: user ?? null, 
-    currentInvoice: currentInvoice ?? null 
+    currentInvoice: currentInvoice ?? null,
+    loadedAt: Date.now(),
   };
   
   // If we need to refresh tokens, set the new cookie
@@ -178,7 +239,15 @@ export function ErrorBoundary() {
 }
 
 export default function Dashboard() {
-  const { role, user, currentInvoice } = useLoaderData<typeof loader>();
+  const { role, user, currentInvoice, loadedAt } = useLoaderData<typeof loader>();
+
+  React.useLayoutEffect(() => {
+    try {
+      sessionStorage.setItem(PARENT_LOADED_KEY, String(loadedAt));
+    } catch {
+      // Ignore storage failures. A full page load still refreshes the session.
+    }
+  }, [loadedAt]);
 
   // Move hooks to top level
   const [loading, setLoading] = React.useState(false);

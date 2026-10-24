@@ -21,6 +21,9 @@ import { ResponsiveContainer } from "recharts";
 import dayjs from "dayjs";
 import { getCurrentDate } from "~/lib/timezone";
 import { useToast } from "~/context/ToastContext";
+import { useVisibleInterval } from "~/hooks/useVisibleInterval";
+
+const PENDING_FORMS_POLL_MS = 60_000;
 
 export const meta: MetaFunction = () => {
   return [
@@ -416,12 +419,10 @@ useEffect(() => {
   }
 }, [showAddWeight, shouldScrollToWeight]);
 
-  // Fetch pending check-in forms
-  useEffect(() => {
-    const fetchPendingForms = async () => {
+  useVisibleInterval(() => {
+    void (async () => {
       try {
-    
-                  const response = await fetch('/api/get-pending-check-in-forms');
+        const response = await fetch('/api/get-pending-check-in-forms');
         if (response.ok) {
           const data = await response.json();
           console.log('Forms data:', data);
@@ -433,13 +434,8 @@ useEffect(() => {
       } catch (error) {
         console.error('Error fetching pending forms:', error);
       }
-    };
-
-    fetchPendingForms();
-    // Refresh forms every 30 seconds
-    const interval = setInterval(fetchPendingForms, 30000);
-    return () => clearInterval(interval);
-  }, []);
+    })();
+  }, PENDING_FORMS_POLL_MS);
 
   // When modal opens, reset to first page
   useEffect(() => {

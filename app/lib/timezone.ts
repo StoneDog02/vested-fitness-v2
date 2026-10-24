@@ -48,6 +48,12 @@ export function toUserTimezone(date: string | Date | dayjs.Dayjs) {
   return dayjs(date).tz(USER_TIMEZONE);
 }
 
+// Interpret a YYYY-MM-DD string as midnight in the user timezone.
+// dayjs(date).tz() parses in the server timezone first, which shifts the day on UTC.
+export function parseUserDate(date: string) {
+  return dayjs.tz(date, USER_TIMEZONE).startOf("day");
+}
+
 // Helper function to get start of week in user timezone
 export function getStartOfWeek(date?: string | Date | dayjs.Dayjs) {
   const targetDate = date ? dayjs(date).tz(USER_TIMEZONE) : getCurrentDate();

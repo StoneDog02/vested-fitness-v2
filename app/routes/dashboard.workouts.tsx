@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import type { MetaFunction , LoaderFunction } from "@remix-run/node";
 import Card from "~/components/ui/Card";
 import Button from "~/components/ui/Button";
@@ -27,6 +27,12 @@ import {
   WORKOUT_COMPLETION_SELECT,
   completionComplianceValue,
 } from "~/lib/workoutCompletions";
+import {
+  historyForExercise,
+  liftSummary,
+  type LiftHistoryMap,
+  type PerformedSetDraft,
+} from "~/lib/liftLogs";
 
 export const meta: MetaFunction = () => {
   return [
@@ -312,7 +318,9 @@ export default function Workouts() {
   const [dayOffset, setDayOffset] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
-  const [updatePersonalBests, setUpdatePersonalBests] = useState<((weights: Record<string, string>) => void) | null>(null);
+  const [liftHistory, setLiftHistory] = useState<LiftHistoryMap>({});
+  const [performedSets, setPerformedSets] = useState<Record<string, PerformedSetDraft>>({});
+  const seedContextRef = useRef({ main: "", preview: "" });
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [completedGroups, setCompletedGroups] = useState<Record<string, boolean>>({});
   const [complianceData, setComplianceData] = useState<number[]>(initialComplianceData);
@@ -341,7 +349,8 @@ export default function Workouts() {
     availableTemplates?: any[],
     restDaysAllowed?: number,
     restDaysUsed?: number,
-    workoutDaysPerWeek?: number
+    workoutDaysPerWeek?: number,
+    liftHistory?: LiftHistoryMap,
   }>();
   const submitFetcher = useFetcher();
   const complianceFetcher = useFetcher<{ complianceData: number[] }>();
@@ -449,27 +458,31 @@ export default function Workouts() {
       setIsLoadingWorkout(false);
     } else {
       // Need to fetch this week's data
-      const weekStart = targetDate.toDate();
-      const dayOfWeek = weekStart.getDay();
-      weekStart.setDate(weekStart.getDate() - dayOfWeek);
-      weekStart.setHours(0, 0, 0, 0);
-      
-      if (weekStart.getTime() !== currentWeekStart.getTime()) {
-        setCurrentWeekStart(weekStart);
-        fetchWorkoutWeek(weekStart);
+      const weekStart = getStartOfWeek(targetDate);
+
+      if (weekStart.valueOf() !== currentWeekStart.getTime()) {
+        setCurrentWeekStart(weekStart.toDate());
+        fetchWorkoutWeek(weekStart.format("YYYY-MM-DD"));
       }
     }
   }, [dayOffset, weekWorkouts, weekCompletions, currentWeekStart, currentDayWorkout]);
 
   // Function to fetch a week's worth of workout data
-  const fetchWorkoutWeek = (weekStart: Date) => {
+  const fetchWorkoutWeek = (weekStart: string) => {
     setIsLoadingWorkout(true);
     const params = new URLSearchParams();
-    // Convert the Date to a dayjs object in user timezone, then format as YYYY-MM-DD
-    const weekStartInUserTz = dayjs(weekStart).tz(USER_TIMEZONE).startOf("day").format("YYYY-MM-DD");
-    params.set("weekStart", weekStartInUserTz);
+    params.set("weekStart", weekStart);
     weekFetcher.load(`/api/get-workout-week?${params.toString()}`);
   };
+
+  const handledSubmitRef = useRef<unknown>(null);
+  useEffect(() => {
+    const result = submitFetcher.data as { success?: boolean } | undefined;
+    if (submitFetcher.state !== "idle" || !result?.success) return;
+    if (handledSubmitRef.current === submitFetcher.data) return;
+    handledSubmitRef.current = submitFetcher.data;
+    fetchWorkoutWeek(getStartOfWeek(currentWeekStart).format("YYYY-MM-DD"));
+  }, [submitFetcher.state, submitFetcher.data, currentWeekStart]);
 
   // Initialize week data on mount
   useEffect(() => {
@@ -488,7 +501,7 @@ export default function Workouts() {
     }));
     
     // Fetch the current week's data
-    fetchWorkoutWeek(currentWeekStart);
+    fetchWorkoutWeek(getStartOfWeek().format("YYYY-MM-DD"));
   }, [todaysWorkout, todaysCompletedGroups]);
 
   // Handle week fetcher data updates
@@ -525,9 +538,71 @@ export default function Workouts() {
           setWeekCompletions(prev => ({ ...prev, ...weekFetcher.data!.completions }));
         }
       }
+      setLiftHistory(weekFetcher.data.liftHistory || {});
       setIsLoadingWorkout(false);
     }
   }, [weekFetcher.data]);
+
+  useEffect(() => {
+    const mainGroups = isFlexibleSchedule
+      ? selectedTemplate?.groups ?? []
+      : currentDayWorkout?.groups ?? [];
+    const previewGroups = previewTemplate?.groups ?? [];
+    const mainId = isFlexibleSchedule
+      ? selectedTemplate?.id ?? ""
+      : currentDayWorkout?.id ?? "";
+    const mainContext = `${currentDateApi}|${mainId}`;
+    const previewContext = `${currentDateApi}|${previewTemplate?.id ?? ""}`;
+    const mainChanged = seedContextRef.current.main !== mainContext;
+    const previewChanged = seedContextRef.current.preview !== previewContext;
+    seedContextRef.current = { main: mainContext, preview: previewContext };
+
+    setPerformedSets((prev) => {
+      let next = mergePerformedSets(
+        prev,
+        seedPerformedSets(mainGroups, currentDateApi, liftHistory),
+        mainChanged
+      );
+      next = mergePerformedSets(
+        next,
+        seedPerformedSets(previewGroups, currentDateApi, liftHistory),
+        previewChanged
+      );
+      return next;
+    });
+  }, [
+    isFlexibleSchedule,
+    selectedTemplate,
+    currentDayWorkout,
+    previewTemplate,
+    currentDateApi,
+    liftHistory,
+  ]);
+
+  const updatePerformedSet = (
+    exerciseId: string,
+    setNumber: number,
+    patch: { weight?: string; reps?: string }
+  ) => {
+    const key = `${exerciseId}-${setNumber}`;
+    setPerformedSets((prev) => {
+      const current = prev[key] ?? {
+        weight: "",
+        reps: "",
+        weightTouched: false,
+        repsTouched: false,
+      };
+      return {
+        ...prev,
+        [key]: {
+          ...current,
+          ...patch,
+          weightTouched: patch.weight != null ? true : current.weightTouched,
+          repsTouched: patch.reps != null ? true : current.repsTouched,
+        },
+      };
+    });
+  };
 
   // Get the formatted date display (UI only - no data fetching)
   const getDateDisplay = (offset: number) => {
@@ -683,12 +758,10 @@ export default function Workouts() {
         completedGroups: JSON.stringify([]),
         isRest: true,
         totalGroups: 0,
+        sets: [],
       },
       { method: "POST", action: "/api/submit-workout-completion", encType: "application/json" }
     );
-    
-    // Refresh week data to update available templates
-    fetchWorkoutWeek(currentWeekStart);
     
     // Dispatch event to refresh dashboard
     window.dispatchEvent(new CustomEvent("workouts:completed"));
@@ -719,15 +792,7 @@ export default function Workouts() {
     const validCompletedGroups = Object.keys(completedGroups)
       .filter(id => completedGroups[id] && validTemplateGroupIds.has(id));
     const totalGroups = validTemplateGroupIds.size;
-    
-    // Update personal bests before submitting
-    if (updatePersonalBests) {
-      // Get current weights from all WorkoutCard components
-      // This is a simplified approach - in a real app you might want to collect weights differently
-      const currentWeights: Record<string, string> = {};
-      // For now, we'll let the WorkoutCard handle the PB update internally
-      // The PB update will happen when the workout is submitted
-    }
+    const setsToSave = collectPerformedSets(templateToSubmit.groups || [], performedSets);
     
     // Optimistically update UI
     setShowSuccess(true);
@@ -741,12 +806,10 @@ export default function Workouts() {
         isRest: false,
         totalGroups,
         workoutDayId: templateToSubmit.id || null,
+        sets: setsToSave,
       },
       { method: "POST", action: "/api/submit-workout-completion", encType: "application/json" }
     );
-    
-    // Refresh week data to update available templates
-    fetchWorkoutWeek(currentWeekStart);
     
     // Dispatch event to refresh dashboard
     window.dispatchEvent(new CustomEvent("workouts:completed"));
@@ -777,6 +840,7 @@ export default function Workouts() {
     const validCompletedGroups = Object.keys(completedGroups)
       .filter(id => completedGroups[id] && validWorkoutGroupIds.has(id));
     const totalGroups = validWorkoutGroupIds.size;
+    const setsToSave = collectPerformedSets(workoutToSubmit.groups || [], performedSets);
     
     // Optimistically update UI
     setShowSuccess(true);
@@ -790,6 +854,7 @@ export default function Workouts() {
         isRest: false,
         totalGroups,
         workoutDayId: workoutToSubmit.id || null,
+        sets: setsToSave,
       },
       { method: "POST", action: "/api/submit-workout-completion", encType: "application/json" }
     );
@@ -1226,8 +1291,11 @@ export default function Workouts() {
                             <WorkoutCard
                               exercises={group.exercises || []}
                               type={group.type === "Super Set" || group.type === "SuperSet" ? "Super" : group.type === "Giant Set" || group.type === "GiantSet" ? "Giant" : "Single"}
-                              dayOffset={0}
-                              onWeightSubmit={setUpdatePersonalBests}
+                              viewDate={currentDateApi}
+                              liftHistory={liftHistory}
+                              performedSets={performedSets}
+                              onPerformedSetChange={updatePerformedSet}
+                              readOnly={isWorkoutSubmitted}
                             />
                           </div>
                         ))}
@@ -1366,8 +1434,11 @@ export default function Workouts() {
                       <WorkoutCard
                         exercises={group.exercises || []}
                         type={group.type === "Super Set" || group.type === "SuperSet" ? "Super" : group.type === "Giant Set" || group.type === "GiantSet" ? "Giant" : "Single"}
-                        dayOffset={0}
-                        onWeightSubmit={setUpdatePersonalBests}
+                        viewDate={currentDateApi}
+                        liftHistory={liftHistory}
+                        performedSets={performedSets}
+                        onPerformedSetChange={updatePerformedSet}
+                        readOnly={isWorkoutSubmitted || dayOffset !== 0 || isActivationDay}
                       />
                     </div>
                   ))
@@ -1798,8 +1869,11 @@ export default function Workouts() {
                     <WorkoutCard
                       exercises={group.exercises || []}
                       type={group.type === "Super Set" || group.type === "SuperSet" ? "Super" : group.type === "Giant Set" || group.type === "GiantSet" ? "Giant" : "Single"}
-                      dayOffset={0}
-                      onWeightSubmit={setUpdatePersonalBests}
+                      viewDate={currentDateApi}
+                      liftHistory={liftHistory}
+                      performedSets={performedSets}
+                      onPerformedSetChange={updatePerformedSet}
+                      readOnly
                     />
                   </div>
                 ))}
@@ -1833,4 +1907,97 @@ export default function Workouts() {
       )}
     </div>
   );
+}
+
+function seedPerformedSets(
+  groups: Array<{ exercises?: Exercise[] }>,
+  viewDate: string,
+  liftHistory: LiftHistoryMap
+): Record<string, PerformedSetDraft> {
+  const next: Record<string, PerformedSetDraft> = {};
+  for (const group of groups || []) {
+    for (const exercise of group.exercises || []) {
+      const summary = liftSummary(
+        historyForExercise(liftHistory, exercise.name || ""),
+        viewDate
+      );
+      for (const set of exercise.sets || []) {
+        const logged = summary.todaySets.find((item) => item.setNumber === set.setNumber);
+        next[`${exercise.id}-${set.setNumber}`] = logged
+          ? {
+              weight: logged.weight != null ? String(logged.weight) : "",
+              reps: logged.reps != null ? String(logged.reps) : "",
+              weightTouched: true,
+              repsTouched: true,
+            }
+          : {
+              weight: "",
+              reps: set.reps != null ? String(set.reps) : "",
+              weightTouched: false,
+              repsTouched: false,
+            };
+      }
+    }
+  }
+  return next;
+}
+
+function mergePerformedSets(
+  prev: Record<string, PerformedSetDraft>,
+  seeded: Record<string, PerformedSetDraft>,
+  force: boolean
+): Record<string, PerformedSetDraft> {
+  const next = { ...prev };
+  for (const [key, value] of Object.entries(seeded)) {
+    const existing = prev[key];
+    if (force || !existing || (!existing.weightTouched && !existing.repsTouched)) {
+      next[key] = value;
+    }
+  }
+  return next;
+}
+
+function collectPerformedSets(
+  groups: Array<{ exercises?: Exercise[] }>,
+  performedSets: Record<string, PerformedSetDraft>
+) {
+  const sets: Array<{
+    exerciseName: string;
+    setNumber: number;
+    weight: number | null;
+    reps: number | null;
+  }> = [];
+
+  for (const group of groups || []) {
+    for (const exercise of group.exercises || []) {
+      const exerciseName = exercise.name?.trim() ?? "";
+      if (!exerciseName) continue;
+      for (const set of exercise.sets || []) {
+        const draft = performedSets[`${exercise.id}-${set.setNumber}`];
+        if (!draft) continue;
+        const weight = draft.weight.trim() === "" ? null : Number(draft.weight);
+        const repsValue = draft.reps.trim() === "" ? null : Number(draft.reps);
+        const reps = repsValue == null || !Number.isFinite(repsValue) ? null : Math.round(repsValue);
+        const weightOk = weight != null && Number.isFinite(weight) && weight >= 0;
+        const repsOk = reps != null && reps >= 0;
+        if (draft.weightTouched && weightOk) {
+          sets.push({
+            exerciseName,
+            setNumber: set.setNumber,
+            weight,
+            reps: repsOk ? reps : null,
+          });
+        } else if (draft.repsTouched && !weightOk && repsOk && draft.weight.trim() === "") {
+          sets.push({
+            exerciseName,
+            setNumber: set.setNumber,
+            weight: null,
+            reps,
+          });
+        }
+      }
+    }
+  }
+
+  return sets;
 }

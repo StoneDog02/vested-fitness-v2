@@ -5,18 +5,12 @@ import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
 import { Buffer } from "buffer";
 import jwt from "jsonwebtoken";
-import dayjs from "dayjs";
-import utc from "dayjs/plugin/utc";
-import timezone from "dayjs/plugin/timezone";
-import { USER_TIMEZONE } from "~/lib/timezone";
+import { parseUserDate } from "~/lib/timezone";
 import {
   WORKOUT_COMPLETION_SELECT,
   getSubmittedTemplateIds,
   isRestCompletion,
 } from "~/lib/workoutCompletions";
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
 
 // New simplified workout week API using the v2 structure
 export const loader: LoaderFunction = async ({ request }) => {
@@ -121,7 +115,7 @@ export const loader: LoaderFunction = async ({ request }) => {
     const isFlexibleSchedule = plan.builder_mode === 'day';
 
     // Parse week start date and get week range
-    const weekStart = dayjs(weekStartParam).tz(USER_TIMEZONE).startOf("day");
+    const weekStart = parseUserDate(weekStartParam);
     const weekEnd = weekStart.add(7, "day");
 
     // Get completion data for the week

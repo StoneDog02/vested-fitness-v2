@@ -116,6 +116,7 @@ export const action: ActionFunction = async ({ request }) => {
       await Promise.all([
         // Delete completions first
         supabaseAdmin.from("workout_completions").delete().eq("user_id", user.id),
+        supabaseAdmin.from("workout_set_logs").delete().eq("user_id", user.id),
         supabaseAdmin.from("meal_completions").delete().eq("user_id", user.id),
         supabaseAdmin.from("supplement_completions").delete().eq("user_id", user.id),
         supabaseAdmin.from("weight_logs").delete().eq("user_id", user.id),

@@ -535,6 +535,41 @@ export interface Database {
           total_groups?: number | null;
         };
       };
+      workout_set_logs: {
+        Row: {
+          id: string;
+          user_id: string;
+          exercise_name: string;
+          exercise_key: string;
+          set_number: number;
+          weight: number | null;
+          reps: number | null;
+          performed_on: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          exercise_name: string;
+          exercise_key: string;
+          set_number: number;
+          weight?: number | null;
+          reps?: number | null;
+          performed_on: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          exercise_name?: string;
+          exercise_key?: string;
+          set_number?: number;
+          weight?: number | null;
+          reps?: number | null;
+          performed_on?: string;
+          created_at?: string;
+        };
+      };
       habit_presets: {
         Row: {
           id: string;

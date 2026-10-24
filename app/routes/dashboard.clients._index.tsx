@@ -246,11 +246,13 @@ export default function ClientsIndex() {
       }
     }
     fetchUnreadCounts();
-    // Optionally poll every 10s for live updates
-    const interval = setInterval(fetchUnreadCounts, 10000);
+    function onVisibility() {
+      if (document.visibilityState === "visible") fetchUnreadCounts();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       ignore = true;
-      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 

@@ -5,18 +5,13 @@ import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
 import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
-import dayjs from "dayjs";
-import utc from "dayjs/plugin/utc";
-import timezone from "dayjs/plugin/timezone";
-import { USER_TIMEZONE } from "~/lib/timezone";
+import { parseUserDate } from "~/lib/timezone";
 import {
   WORKOUT_COMPLETION_SELECT,
   getSubmittedTemplateIds,
   isRestCompletion,
 } from "~/lib/workoutCompletions";
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
+import { buildLiftHistory, exerciseKey, type LiftHistoryMap } from "~/lib/liftLogs";
 
 // Force deployment cache clear - workout week API with flexible schedule support
 export const loader: LoaderFunction = async ({ request }) => {
@@ -96,6 +91,7 @@ export const loader: LoaderFunction = async ({ request }) => {
       availableTemplates: [],
       restDaysAllowed: 0,
       restDaysUsed: 0,
+      liftHistory: {},
       error: "No active workout plan found" 
     });
   }
@@ -105,7 +101,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   const isFlexibleSchedule = plan.builder_mode === 'day';
   
   // Parse week start date and get week range
-  const weekStart = dayjs(weekStartParam).tz(USER_TIMEZONE).startOf("day");
+  const weekStart = parseUserDate(weekStartParam);
   const weekEnd = weekStart.add(7, "day");
   
   // Get completion data for the week
@@ -226,6 +222,16 @@ export const loader: LoaderFunction = async ({ request }) => {
       completionsByDate[completion.completed_at] = completion.completed_groups || [];
     });
 
+    const liftHistory = await fetchLiftHistory(
+      supabase,
+      user.id,
+      workoutTemplates.flatMap((template) =>
+        (template.allExercises || []).map((exercise: { name?: string }) => exercise.name || "")
+      ),
+      weekStart.format("YYYY-MM-DD"),
+      weekEnd.format("YYYY-MM-DD")
+    );
+
     return json({
       workouts: {}, // Empty for flexible schedules - client handles day assignment
       completions: completionsByDate, // Include completions data for flexible schedules
@@ -234,7 +240,8 @@ export const loader: LoaderFunction = async ({ request }) => {
       availableTemplates,
       restDaysAllowed,
       restDaysUsed,
-      workoutDaysPerWeek
+      workoutDaysPerWeek,
+      liftHistory,
     });
 
   } else {
@@ -340,6 +347,20 @@ export const loader: LoaderFunction = async ({ request }) => {
       completions[dateStr] = completionsByDate[dateStr] || [];
     }
 
+    const exerciseNames: string[] = [];
+    Object.values(workouts).forEach((workout) => {
+      (workout.allExercises || []).forEach((exercise: { name?: string }) => {
+        if (exercise.name) exerciseNames.push(exercise.name);
+      });
+    });
+    const liftHistory = await fetchLiftHistory(
+      supabase,
+      user.id,
+      exerciseNames,
+      weekStart.format("YYYY-MM-DD"),
+      weekEnd.format("YYYY-MM-DD")
+    );
+
     return json({
       workouts,
       completions,
@@ -347,7 +368,34 @@ export const loader: LoaderFunction = async ({ request }) => {
       workoutTemplates: [],
       availableTemplates: [],
       restDaysAllowed: 0,
-      restDaysUsed: 0
+      restDaysUsed: 0,
+      liftHistory,
     });
   }
-}; 
+};
+
+async function fetchLiftHistory(
+  supabase: ReturnType<typeof createClient<Database>>,
+  userId: string,
+  names: string[],
+  weekStart: string,
+  weekEnd: string
+): Promise<LiftHistoryMap> {
+  const keys = Array.from(new Set(names.map((name) => exerciseKey(name)).filter(Boolean)));
+  if (keys.length === 0) return {};
+
+  const { data, error } = await supabase
+    .from("workout_set_logs")
+    .select("exercise_key, set_number, weight, reps, performed_on")
+    .eq("user_id", userId)
+    .in("exercise_key", keys)
+    .order("performed_on", { ascending: true })
+    .limit(10000);
+
+  if (error || !data) {
+    console.error("Error loading lift history:", error);
+    return {};
+  }
+
+  return buildLiftHistory(data, weekStart, weekEnd);
+} 

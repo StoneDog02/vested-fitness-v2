@@ -1,161 +1,42 @@
 import type { Exercise } from "~/types/workout";
-import { useUser } from "~/context/UserContext";
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
+import {
+  formatLift,
+  formatLiftDate,
+  historyForExercise,
+  liftSummary,
+  type LiftHistoryMap,
+  type PerformedSetDraft,
+} from "~/lib/liftLogs";
 
 interface WorkoutCardProps {
   exercises: Exercise[];
   type: "Single" | "Super" | "Giant";
-  isSubmitted?: boolean;
-  dayOffset: number;
-  onWeightSubmit?: (updateFn: (weights: Record<string, string>) => void) => void;
+  viewDate: string;
+  liftHistory: LiftHistoryMap;
+  performedSets: Record<string, PerformedSetDraft>;
+  onPerformedSetChange: (
+    exerciseId: string,
+    setNumber: number,
+    patch: { weight?: string; reps?: string }
+  ) => void;
+  readOnly?: boolean;
 }
 
 export default function WorkoutCard({
   exercises,
   type,
-  isSubmitted = false,
-  dayOffset,
-  onWeightSubmit,
+  viewDate,
+  liftHistory,
+  performedSets,
+  onPerformedSetChange,
+  readOnly = false,
 }: WorkoutCardProps) {
-  const [weights, setWeights] = useState<Record<string, string>>({});
-  const [personalBests, setPersonalBests] = useState<Record<string, number>>({});
-  const weightsRef = useRef<Record<string, string>>({});
-  // Fetch PBs for each exercise on mount
-  useEffect(() => {
-    async function fetchPBs() {
-      const pbMap: Record<string, number> = {};
-      await Promise.all(
-        exercises.map(async (exercise) => {
-          const res = await fetch(`/api/personal-best?exerciseId=${exercise.id}`);
-          if (res.ok) {
-            const data = await res.json();
-            if (data && typeof data.weight === "number") {
-              pbMap[exercise.id] = data.weight;
-            }
-          }
-        })
-      );
-      setPersonalBests(pbMap);
-    }
-    fetchPBs();
-  }, [exercises]);
-
-  // Reset state when day changes
-  useEffect(() => {
-    setWeights({});
-  }, [dayOffset]);
-
-  useEffect(() => {
-    // Initialize weights state only on the client side
-    const initialWeights: Record<string, string> = {};
-    exercises.forEach((exercise) => {
-      exercise.sets.forEach((set) => {
-        const key = `${exercise.id}-${set.setNumber}`;
-        initialWeights[key] = set.weight?.toString() || "";
-      });
-    });
-    setWeights(initialWeights);
-    weightsRef.current = initialWeights; // Initialize ref
-  }, [exercises]);
-
-  const handleWeightChange = (
-    exerciseId: string,
-    setNumber: number,
-    value: string
-  ) => {
-    if (isSubmitted) return; // Prevent changes if submitted
-    const newWeights = {
-      ...weights,
-      [`${exerciseId}-${setNumber}`]: value,
-    };
-    setWeights(newWeights);
-    weightsRef.current = newWeights; // Keep ref in sync
-  };
-
-
-
-  // Calculate current highest weight for each exercise
-  const getCurrentHighestWeight = (exerciseId: string) => {
-    const exercise = exercises.find(ex => ex.id === exerciseId);
-    if (!exercise) return 0;
-    
-    let highestWeight = 0;
-    exercise.sets.forEach(set => {
-      const weightKey = `${exerciseId}-${set.setNumber}`;
-      const weightValue = weights[weightKey];
-      if (weightValue && !isNaN(Number(weightValue))) {
-        const weight = Number(weightValue);
-        if (weight > highestWeight) {
-          highestWeight = weight;
-        }
-      }
-    });
-    return highestWeight;
-  };
-
-  // Get the PB to display (only stored PB, not current weights)
-  const getDisplayPB = (exerciseId: string) => {
-    return personalBests[exerciseId] || 0;
-  };
-
-  // Update PBs when weights are submitted
-  const updatePersonalBests = async (submittedWeights: Record<string, string>) => {
-    const updatedPBs: Record<string, number> = {};
-    
-    // Calculate new PBs for each exercise
-    exercises.forEach(exercise => {
-      let highestWeight = 0;
-      exercise.sets.forEach(set => {
-        const weightKey = `${exercise.id}-${set.setNumber}`;
-        const weightValue = submittedWeights[weightKey];
-        if (weightValue && !isNaN(Number(weightValue))) {
-          const weight = Number(weightValue);
-          if (weight > highestWeight) {
-            highestWeight = weight;
-          }
-        }
-      });
-      
-      // Only update PB if the new weight is higher than the stored PB
-      const storedPB = personalBests[exercise.id] || 0;
-      if (highestWeight > storedPB) {
-        updatedPBs[exercise.id] = highestWeight;
-        
-        // Update PB in Supabase
-        fetch("/api/personal-best", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ exerciseId: exercise.id, weight: highestWeight }),
-        });
-      }
-    });
-    
-    // Update local state
-    if (Object.keys(updatedPBs).length > 0) {
-      setPersonalBests(prev => ({ ...prev, ...updatedPBs }));
-    }
-  };
-
-  // Expose the update function to parent component
-  useEffect(() => {
-    if (onWeightSubmit) {
-      onWeightSubmit(updatePersonalBests);
-    }
-  }, [onWeightSubmit]);
-
-  // Auto-update PBs when workout is submitted
-  useEffect(() => {
-    if (isSubmitted) {
-      // Use ref to get weights at submission time (not reactive to weight changes)
-      updatePersonalBests(weightsRef.current);
-    }
-  }, [isSubmitted]); // Only trigger on submission, not on weight changes
-
   const getSetLabel = (
-    type: "Super" | "Giant" | "Single",
+    groupType: "Super" | "Giant" | "Single",
     setNumber: number
   ) => {
-    switch (type) {
+    switch (groupType) {
       case "Super":
         return `Super Set ${setNumber}`;
       case "Giant":
@@ -165,85 +46,144 @@ export default function WorkoutCard({
     }
   };
 
-
-
   return (
     <div className="space-y-6">
-      {/* Sets and Video Container */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Exercise Cards with Sets */}
         <div className="relative">
           <div className="max-h-[600px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600 scrollbar-track-transparent">
             <div className="space-y-4">
-              {exercises.map((exercise) => (
-                <div
-                  key={exercise.id}
-                  className="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-6 border border-gray-200 dark:border-gray-700"
-                >
-                  <div className="flex items-center justify-end mb-4">
-                    <div className="text-xs text-green-600 dark:text-green-400 font-semibold bg-green-50 dark:bg-green-900/30 px-3 py-1.5 rounded-md">
-                      PB: {getDisplayPB(exercise.id) > 0 ? `${getDisplayPB(exercise.id)} lbs` : "-"}
-                    </div>
-                  </div>
-                  
-                  <div className="space-y-3">
-                    {exercise.sets.map((set) => (
-                      <div key={set.setNumber} className="bg-white dark:bg-gray-700 rounded-md p-4 border border-gray-200 dark:border-gray-600">
-                        <div className="flex items-center justify-between mb-3">
-                          <h5 className="font-medium text-secondary dark:text-alabaster">
-                            {getSetLabel(type, set.setNumber)}
-                          </h5>
+              {exercises.map((exercise) => {
+                const summary = liftSummary(
+                  historyForExercise(liftHistory, exercise.name),
+                  viewDate
+                );
+                return (
+                  <div
+                    key={exercise.id}
+                    className="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-6 border border-gray-200 dark:border-gray-700"
+                  >
+                    <div className="flex items-start justify-between gap-3 mb-4">
+                      <h4 className="font-semibold text-secondary dark:text-alabaster">
+                        {exercise.name}
+                      </h4>
+                      <div className="text-right shrink-0">
+                        <div className="text-xs text-green-600 dark:text-green-400 font-semibold bg-green-50 dark:bg-green-900/30 px-3 py-1.5 rounded-md">
+                          Best {summary.best ? formatLift(summary.best.weight, summary.best.reps) : "—"}
                         </div>
-                        
-                        <div className="grid grid-cols-2 gap-4">
-                          {/* Weight Input */}
-                          <div className="space-y-2">
-                            <label htmlFor={`weight-${exercise.id}-${set.setNumber}`} className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                              Weight (lbs)
-                            </label>
-                            <input
-                              id={`weight-${exercise.id}-${set.setNumber}`}
-                              type="number"
-                              value={weights[`${exercise.id}-${set.setNumber}`] || ""}
-                              onChange={(e) =>
-                                handleWeightChange(
-                                  exercise.id,
-                                  set.setNumber,
-                                  e.target.value
-                                )
-                              }
-                              disabled={isSubmitted}
-                              className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-600 dark:border-gray-500 text-secondary dark:text-alabaster focus:ring-2 focus:ring-primary focus:border-primary dark:focus:border-primary dark:focus:ring-primary-light text-sm ${
-                                isSubmitted ? "cursor-not-allowed opacity-50" : ""
-                              }`}
-                              placeholder="0"
-                            />
-                          </div>
-                          
-                          {/* Reps Display */}
-                          <div className="space-y-2">
-                            <label htmlFor={`reps-${exercise.id}-${set.setNumber}`} className="text-sm font-medium text-gray-600 dark:text-gray-400">
-                              Reps
-                            </label>
-                                                                                <div id={`reps-${exercise.id}-${set.setNumber}`} className="px-3 py-2 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-lg font-bold rounded-md text-center">
-                              {set.reps}
+                        {summary.last && (
+                          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                            Last {formatLiftDate(summary.last.date)} · {formatLift(summary.last.weight, summary.last.reps)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {summary.recent.length > 0 && (
+                      <ul className="mb-4 space-y-0.5">
+                        {summary.recent.map((session) => (
+                          <li
+                            key={session.date}
+                            className="text-xs text-gray-500 dark:text-gray-400"
+                          >
+                            {formatLiftDate(session.date)} · {formatLift(session.weight, session.reps)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="space-y-3">
+                      {exercise.sets.map((set) => {
+                        const fieldKey = `${exercise.id}-${set.setNumber}`;
+                        const draft = performedSets[fieldKey] ?? {
+                          weight: "",
+                          reps: set.reps != null ? String(set.reps) : "",
+                          weightTouched: false,
+                          repsTouched: false,
+                        };
+                        const lastSet = summary.lastSets.find(
+                          (logged) => logged.setNumber === set.setNumber
+                        );
+                        const weightPlaceholder =
+                          lastSet?.weight != null && lastSet.weight > 0
+                            ? String(lastSet.weight)
+                            : "";
+
+                        return (
+                          <div key={set.setNumber} className="bg-white dark:bg-gray-700 rounded-md p-4 border border-gray-200 dark:border-gray-600">
+                            <div className="flex items-center justify-between mb-3">
+                              <h5 className="font-medium text-secondary dark:text-alabaster">
+                                {getSetLabel(type, set.setNumber)}
+                              </h5>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                              <div className="space-y-2">
+                                <label htmlFor={`weight-${fieldKey}`} className="text-sm font-medium text-gray-600 dark:text-gray-400">
+                                  Weight (lbs)
+                                </label>
+                                <input
+                                  id={`weight-${fieldKey}`}
+                                  type="number"
+                                  min="0"
+                                  step="0.5"
+                                  inputMode="decimal"
+                                  value={draft.weight}
+                                  onChange={(event) =>
+                                    onPerformedSetChange(exercise.id, set.setNumber, {
+                                      weight: event.target.value,
+                                    })
+                                  }
+                                  disabled={readOnly}
+                                  className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-600 dark:border-gray-500 text-secondary dark:text-alabaster focus:ring-2 focus:ring-primary focus:border-primary dark:focus:border-primary dark:focus:ring-primary-light text-sm ${
+                                    readOnly ? "cursor-not-allowed opacity-50" : ""
+                                  }`}
+                                  placeholder={weightPlaceholder}
+                                />
+                              </div>
+
+                              <div className="space-y-2">
+                                <label htmlFor={`reps-${fieldKey}`} className="text-sm font-medium text-gray-600 dark:text-gray-400">
+                                  Reps
+                                  {set.reps != null && (
+                                    <span className="ml-2 font-normal text-gray-500 dark:text-gray-400">
+                                      Target {set.reps}
+                                    </span>
+                                  )}
+                                </label>
+                                <input
+                                  id={`reps-${fieldKey}`}
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  inputMode="numeric"
+                                  value={draft.reps}
+                                  onChange={(event) =>
+                                    onPerformedSetChange(exercise.id, set.setNumber, {
+                                      reps: event.target.value,
+                                    })
+                                  }
+                                  disabled={readOnly}
+                                  className={`w-full px-3 py-2 border rounded-md bg-white dark:bg-gray-600 dark:border-gray-500 text-secondary dark:text-alabaster focus:ring-2 focus:ring-primary focus:border-primary dark:focus:border-primary dark:focus:ring-primary-light text-sm ${
+                                    readOnly ? "cursor-not-allowed opacity-50" : ""
+                                  }`}
+                                  placeholder="0"
+                                />
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </div>
-                    ))}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
-          
-          {/* Scroll indicators */}
+
           <div className="absolute top-0 left-0 right-2 h-4 bg-gradient-to-b from-white dark:from-gray-900 to-transparent pointer-events-none rounded-t-lg"></div>
           <div className="absolute bottom-0 left-0 right-2 h-4 bg-gradient-to-t from-white dark:from-gray-900 to-transparent pointer-events-none rounded-b-lg"></div>
         </div>
 
-        {/* Video Grid */}
         <div className="grid grid-cols-1 gap-4">
           {exercises.map((exercise) =>
             exercise.videoUrl ? (
@@ -294,15 +234,12 @@ export default function WorkoutCard({
           )}
         </div>
       </div>
-
-
     </div>
   );
 }
 
 function VideoPlayer({ url, label }: { url: string; label: string }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const handleFullscreen = () => {
@@ -323,7 +260,6 @@ function VideoPlayer({ url, label }: { url: string; label: string }) {
       className={`relative w-full h-full flex items-center justify-center bg-black rounded-lg`}
     >
       <video
-        ref={videoRef}
         src={url}
         controls
         className="w-full h-full max-h-[160px] sm:max-h-[220px] rounded-lg object-contain bg-black"

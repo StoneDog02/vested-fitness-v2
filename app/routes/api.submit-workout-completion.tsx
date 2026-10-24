@@ -5,6 +5,7 @@ import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
 import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
+import { exerciseKey } from "~/lib/liftLogs";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   if (request.method !== "POST") {
@@ -67,7 +68,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     // Parse request body
     const body = await request.json();
-    const { completedGroups, completedAt, isRest, totalGroups, workoutDayId } = body;
+    const { completedGroups, completedAt, isRest, totalGroups, workoutDayId, sets } = body;
+    const parsedSets = parsePerformedSets(sets);
+    if ("error" in parsedSets) {
+      return json({ error: parsedSets.error }, { status: 400 });
+    }
 
     if (!completedAt) {
       return json({ error: "completedAt is required" }, { status: 400 });
@@ -126,9 +131,78 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       return json({ error: "Failed to save workout completion" }, { status: 500 });
     }
 
+    const { error: deleteLogsError } = await supabase
+      .from("workout_set_logs")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("performed_on", completedAt);
+
+    if (deleteLogsError) {
+      console.error("Error replacing workout set logs:", deleteLogsError);
+      return json({ error: "Failed to save workout sets" }, { status: 500 });
+    }
+
+    if (parsedSets.sets.length > 0) {
+      const { error: insertLogsError } = await supabase
+        .from("workout_set_logs")
+        .insert(
+          parsedSets.sets.map((set) => ({
+            user_id: user.id,
+            exercise_name: set.exerciseName,
+            exercise_key: exerciseKey(set.exerciseName),
+            set_number: set.setNumber,
+            weight: set.weight,
+            reps: set.reps,
+            performed_on: completedAt,
+          }))
+        );
+
+      if (insertLogsError) {
+        console.error("Error inserting workout set logs:", insertLogsError);
+        return json({ error: "Failed to save workout sets" }, { status: 500 });
+      }
+    }
+
     return json({ success: true });
   } catch (error) {
     console.error("Error in workout completion API:", error);
     return json({ error: "Internal server error" }, { status: 500 });
   }
-}; 
+};
+
+type ParsedSet = {
+  exerciseName: string;
+  setNumber: number;
+  weight: number | null;
+  reps: number | null;
+};
+
+function parsePerformedSets(
+  raw: unknown
+): { sets: ParsedSet[] } | { error: string } {
+  if (raw == null) return { sets: [] };
+  if (!Array.isArray(raw)) return { error: "Invalid sets" };
+
+  const sets: ParsedSet[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    const exerciseName =
+      typeof record.exerciseName === "string" ? record.exerciseName.trim() : "";
+    const setNumber = Number(record.setNumber);
+    if (!exerciseName || !Number.isInteger(setNumber) || setNumber < 1) continue;
+
+    const weight =
+      record.weight == null || record.weight === "" ? null : Number(record.weight);
+    const repsValue =
+      record.reps == null || record.reps === "" ? null : Number(record.reps);
+    const reps = repsValue == null ? null : Math.round(repsValue);
+    const weightOk = weight == null || (Number.isFinite(weight) && weight >= 0);
+    const repsOk = reps == null || (Number.isInteger(reps) && reps >= 0);
+    if (!weightOk || !repsOk || (weight == null && reps == null)) continue;
+
+    sets.push({ exerciseName, setNumber, weight, reps });
+  }
+
+  return { sets };
+} 

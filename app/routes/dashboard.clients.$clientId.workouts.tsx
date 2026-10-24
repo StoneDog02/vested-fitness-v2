@@ -17,6 +17,7 @@ import type {
   WorkoutGroup,
 } from "~/components/coach/CreateWorkoutModal";
 import ViewWorkoutPlanLibraryModal from "~/components/coach/ViewWorkoutPlanLibraryModal";
+import CoachWeekSchedule from "~/components/coach/CoachWeekSchedule";
 import { parse } from "cookie";
 import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
@@ -29,6 +30,7 @@ import {
   isRestCompletion,
   isWorkoutCompletion,
 } from "~/lib/workoutCompletions";
+import type { LiftHistoryMap } from "~/lib/liftLogs";
 import dayjs from "dayjs";
 import { useToast } from "~/context/ToastContext";
 import React from "react";
@@ -77,6 +79,7 @@ interface Group {
 
 interface WorkoutPlanDay {
   day: string;
+  id?: string | null;
   isRest: boolean;
   workout: {
     id: string;
@@ -288,8 +291,11 @@ export const loader = async ({
       const days = await Promise.all(
         ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(async (day) => {
           const dayData = workoutDays?.find((d: any) => d.day_of_week === day);
-          if (!dayData || dayData.is_rest) {
-            return { day, isRest: true, workout: null };
+          if (!dayData) {
+            return { day, id: null, isRest: true, workout: null };
+          }
+          if (dayData.is_rest) {
+            return { day, id: dayData.id, isRest: true, workout: null };
           }
 
           // Get exercises for this day
@@ -339,6 +345,7 @@ export const loader = async ({
 
           return {
             day,
+            id: dayData.id,
             isRest: false,
             workout: {
               title: dayData.workout_name,
@@ -1112,7 +1119,11 @@ export default function ClientWorkouts() {
   }>();
   const { workoutPlans, libraryPlans: initialLibraryPlans, client, complianceData: initialComplianceData, weekStart, workoutPlansHasMore: loaderWorkoutPlansHasMore } = loaderData;
   const fetcher = useFetcher();
-  const complianceFetcher = useFetcher<{ complianceData: number[]; completions: any[] }>();
+  const complianceFetcher = useFetcher<{
+    complianceData: number[];
+    completions: any[];
+    liftHistory?: LiftHistoryMap;
+  }>();
   const revalidator = useRevalidator();
   const toast = useToast();
   const params = useParams();
@@ -1870,529 +1881,22 @@ export default function ClientWorkouts() {
           </div>
         </div>
 
-        {/* New Workout Templates Container */}
-        {sortedPlans.find((p) => p.isActive) && (
-          <div className="mt-6 space-y-6">
-            {(() => {
-              const activePlan = sortedPlans.find((p) => p.isActive);
-              if (!activePlan) return null;
+        {(() => {
+          const activePlan = sortedPlans.find((p) => p.isActive);
+          if (!activePlan) return null;
+          return (
+            <div className="mt-6">
+              <CoachWeekSchedule
+                days={activePlan.days}
+                builderMode={activePlan.builderMode}
+                workoutDaysPerWeek={activePlan.workoutDaysPerWeek}
+                completions={complianceFetcher.data?.completions || []}
+                liftHistory={complianceFetcher.data?.liftHistory || {}}
+              />
+            </div>
+          );
+        })()}
 
-              // For flexible schedule, show rest day usage and workout templates together
-              if (activePlan.builderMode === 'day') {
-                return (
-                  <Card title="Workout Completions">
-                    <div className="space-y-4">
-                      {/* Rest Day Usage */}
-                      <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 bg-green-100 dark:bg-green-900/20 rounded-full flex items-center justify-center">
-                            <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                            </svg>
-                          </div>
-                          <div>
-                            <h3 className="font-medium text-secondary dark:text-alabaster">Rest Day</h3>
-                            <p className="text-sm text-gray-dark dark:text-gray-light">Take time to recover and recharge</p>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-sm font-medium text-secondary dark:text-alabaster">
-                            {(() => {
-                              // Count rest day completions for this week
-                              const weekStart = dayjs(calendarStart).tz(USER_TIMEZONE).startOf("day");
-                              const weekEnd = weekStart.add(7, "day");
-                                                             const restDaysUsed = complianceFetcher.data?.completions?.filter((c: any) => {
-                                 const completionDate = dayjs(c.completed_at).tz(USER_TIMEZONE);
-                                 return completionDate.isAfter(weekStart) && 
-                                        completionDate.isBefore(weekEnd) && 
-                                        isRestCompletion(c);
-                               }).length || 0;
-                              
-                              const restDaysAllowed = activePlan.workoutDaysPerWeek ? 7 - activePlan.workoutDaysPerWeek : 3;
-                              return `${restDaysUsed} of ${restDaysAllowed} used`;
-                            })()}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Workout Templates Grid */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {(() => {
-                          // Extract unique workout templates for flexible schedule
-                          const templatesMap = new Map();
-                          activePlan.days.forEach((day, index) => {
-                            if (!day.isRest && day.workout) {
-                              const templateKey = day.workout.title || `Workout ${index + 1}`;
-                              if (!templatesMap.has(templateKey)) {
-                                templatesMap.set(templateKey, {
-                                  id: `template-${index}`,
-                                  name: templateKey,
-                                  dayLabel: day.workout.title && day.workout.title.includes(' - ') ? 
-                                    day.workout.title.split(' - ')[1] : undefined,
-                                  groups: day.workout.exercises || [],
-                                });
-                              }
-                            }
-                          });
-                          const workoutTemplates = Array.from(templatesMap.values());
-
-                          // Check completion status for each template
-                          const weekStart = dayjs(calendarStart).tz(USER_TIMEZONE).startOf("day");
-                          const weekEnd = weekStart.add(7, "day");
-                          
-                          return workoutTemplates.map((template) => {
-                            // Check if this template was completed this week
-                            // For now, we'll show completion if any workout was completed this week
-                            // TODO: In the future, we could match specific template groups to completion groups
-                            const isCompleted = complianceFetcher.data?.completions?.some((c: any) => {
-                              const completionDate = dayjs(c.completed_at).tz(USER_TIMEZONE);
-                              return completionDate.isAfter(weekStart) && 
-                                     completionDate.isBefore(weekEnd) && 
-                                     isWorkoutCompletion(c);
-                            }) || false;
-                            
-                            // For debugging: only show completion for the first template to avoid confusion
-                            const isFirstTemplate = workoutTemplates.indexOf(template) === 0;
-                            const shouldShowCompleted = isCompleted && isFirstTemplate;
-
-                            return (
-                              <div
-                                key={template.id}
-                                className={`bg-white dark:bg-secondary-light/5 rounded-xl border-2 transition-all duration-200 p-4 ${
-                                  shouldShowCompleted
-                                    ? "border-green-500 bg-green-50 dark:bg-green-900/20"
-                                    : "border-gray-200 dark:border-gray-700"
-                                }`}
-                              >
-                                <div className="flex items-center justify-between mb-3">
-                                  <div className="flex-1">
-                                    <div className="flex items-center gap-2 mb-1">
-                                      <h4 className="font-semibold text-secondary dark:text-alabaster">
-                                        {template.name}
-                                      </h4>
-                                      {template.dayLabel && (
-                                        <span className="px-2 py-1 text-xs font-medium bg-primary/10 text-primary rounded-full">
-                                          {template.dayLabel}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="text-sm text-gray-dark dark:text-gray-light">
-                                      {template.groups.reduce((total: number, group: any) => total + (group.exercises?.length || 0), 0)} exercises • {template.groups.length} groups
-                                    </p>
-                                  </div>
-                                  {shouldShowCompleted && (
-                                    <div className="flex-shrink-0">
-                                      <div className="w-6 h-6 bg-green-500 rounded-full flex items-center justify-center">
-                                        <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                                        </svg>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="text-xs text-gray-dark dark:text-gray-light mb-3">
-                                  {shouldShowCompleted ? (
-                                    <span className="text-green-600 font-medium">Completed this week</span>
-                                  ) : (
-                                    <span className="text-gray-500">Not completed yet</span>
-                                  )}
-                                </div>
-                                
-                                {/* Coach Notes Section */}
-                                {(() => {
-                                  // Collect all notes from groups and exercises
-                                  const groupNotes = template.groups
-                                    ?.filter((group: any) => group.notes && group.notes.trim())
-                                    .map((group: any) => ({ type: 'group', text: group.notes, groupType: group.type })) || [];
-                                  
-                                  const exerciseNotes = template.groups
-                                    ?.flatMap((group: any) => 
-                                      (group.exercises || [])
-                                        .filter((ex: any) => ex.notes && ex.notes.trim())
-                                        .map((ex: any) => ({ type: 'exercise', text: ex.notes, exerciseName: ex.name, groupType: group.type }))
-                                    ) || [];
-                                  
-                                  const allNotes = [...groupNotes, ...exerciseNotes];
-                                  
-                                  if (allNotes.length === 0) return null;
-                                  
-                                  return (
-                                    <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-                                      <div className="space-y-2">
-                                        <h5 className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wide mb-2">
-                                          Coach Notes
-                                        </h5>
-                                        {groupNotes.map((note: any, idx: number) => (
-                                          <div key={`group-note-${idx}`} className="bg-blue-50 dark:bg-blue-900/30 rounded-lg p-2 border-l-4 border-blue-500">
-                                            <p className="text-xs text-blue-800 dark:text-blue-200 font-medium">
-                                              <span className="font-semibold">{note.groupType}:</span> {note.text}
-                                            </p>
-                                          </div>
-                                        ))}
-                                        {exerciseNotes.map((note: any, idx: number) => (
-                                          <div key={`exercise-note-${idx}`} className="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-2 border-l-4 border-gray-400 dark:border-gray-600">
-                                            <p className="text-xs text-gray-700 dark:text-gray-300">
-                                              <span className="font-semibold">{note.exerciseName}:</span> {note.text}
-                                            </p>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            );
-                          });
-                        })()}
-                      </div>
-
-
-
-                      {/* No templates message */}
-                      {(() => {
-                        const hasTemplates = activePlan.days.some(day => !day.isRest && day.workout);
-                        if (!hasTemplates) {
-                          return (
-                            <div className="text-center py-8 text-gray-dark dark:text-gray-light">
-                              <p>No workout templates found in the active plan.</p>
-                            </div>
-                          );
-                        }
-                        return null;
-                      })()}
-                    </div>
-                  </Card>
-                );
-              } else {
-                // For fixed schedule, show rest days and workout days as separate containers
-                const restDays = activePlan.days.filter(day => day.isRest);
-                const workoutDays = activePlan.days.filter(day => !day.isRest && day.workout);
-                const weekStart = dayjs(calendarStart).tz(USER_TIMEZONE).startOf("day");
-                const weekEnd = weekStart.add(7, "day");
-
-                return (
-                  <>
-                    {/* Rest Days Container */}
-                    {restDays.length > 0 && (
-                      <Card title="Rest Days">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {restDays.map((day, index) => {
-                                                         // Check if this rest day was completed this week
-                             const isCompleted = complianceFetcher.data?.completions?.some((c: any) => {
-                               const completionDate = dayjs(c.completed_at).tz(USER_TIMEZONE);
-                               return completionDate.isAfter(weekStart) && 
-                                      completionDate.isBefore(weekEnd) && 
-                                      isRestCompletion(c);
-                             }) || false;
-
-                            return (
-                              <div
-                                key={`rest-${index}`}
-                                className={`bg-white dark:bg-secondary-light/5 rounded-xl border-2 transition-all duration-200 p-4 ${
-                                  isCompleted
-                                    ? "border-green-500 bg-green-50 dark:bg-green-900/20"
-                                    : "border-gray-200 dark:border-gray-700"
-                                }`}
-                              >
-                                <div className="flex items-center justify-between mb-3">
-                                  <div className="flex-1">
-                                    <div className="flex items-center gap-2 mb-1">
-                                      <h4 className="font-semibold text-secondary dark:text-alabaster">
-                                        Rest Day
-                                      </h4>
-                                      <span className="px-2 py-1 text-xs font-medium bg-green-100 dark:bg-green-900/20 text-green-700 dark:text-green-300 rounded-full">
-                                        {day.day}
-                                      </span>
-                                    </div>
-                                    <p className="text-sm text-gray-dark dark:text-gray-light">
-                                      Take time to recover and recharge
-                                    </p>
-                                  </div>
-                                  {isCompleted && (
-                                    <div className="flex-shrink-0">
-                                      <div className="w-6 h-6 bg-green-500 rounded-full flex items-center justify-center">
-                                        <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                                        </svg>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="text-xs text-gray-dark dark:text-gray-light">
-                                  {isCompleted ? (
-                                    <span className="text-green-600 font-medium">Completed this week</span>
-                                  ) : (
-                                    <span className="text-gray-500">Not completed yet</span>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </Card>
-                    )}
-
-                    {/* Workout Days Container */}
-                    {workoutDays.length > 0 && (
-                      <Card title="Workout Days">
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {workoutDays.map((day, index) => {
-                                                         // Check if this workout was completed this week
-                             const isCompleted = complianceFetcher.data?.completions?.some((c: any) => {
-                               const completionDate = dayjs(c.completed_at).tz(USER_TIMEZONE);
-                               return completionDate.isAfter(weekStart) && 
-                                      completionDate.isBefore(weekEnd) && 
-                                      isWorkoutCompletion(c);
-                             }) || false;
-
-                            return (
-                              <div
-                                key={`workout-${index}`}
-                                className={`bg-white dark:bg-secondary-light/5 rounded-xl border-2 transition-all duration-200 p-4 ${
-                                  isCompleted
-                                    ? "border-green-500 bg-green-50 dark:bg-green-900/20"
-                                    : "border-gray-200 dark:border-gray-700"
-                                }`}
-                              >
-                                <div className="flex items-center justify-between mb-3">
-                                  <div className="flex-1">
-                                    <div className="flex items-center gap-2 mb-1">
-                                      <h4 className="font-semibold text-secondary dark:text-alabaster">
-                                        {day.workout?.title || `${activePlan.title} - ${day.day}`}
-                                      </h4>
-                                      <span className="px-2 py-1 text-xs font-medium bg-primary/10 text-primary rounded-full">
-                                        {day.day}
-                                      </span>
-                                    </div>
-                                    <p className="text-sm text-gray-dark dark:text-gray-light">
-                                      {day.workout?.exercises?.reduce((total: number, group: any) => total + (group.exercises?.length || 0), 0) || 0} exercises • {day.workout?.exercises?.length || 0} groups
-                                    </p>
-                                  </div>
-                                  {isCompleted && (
-                                    <div className="flex-shrink-0">
-                                      <div className="w-6 h-6 bg-green-500 rounded-full flex items-center justify-center">
-                                        <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                                        </svg>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="text-xs text-gray-dark dark:text-gray-light mb-3">
-                                  {isCompleted ? (
-                                    <span className="text-green-600 font-medium">Completed this week</span>
-                                  ) : (
-                                    <span className="text-gray-500">Not completed yet</span>
-                                  )}
-                                </div>
-                                
-                                {/* Coach Notes Section */}
-                                {(() => {
-                                  // Collect all notes from groups and exercises
-                                  const groupNotes = day.workout?.exercises
-                                    ?.filter((group: any) => group.notes && group.notes.trim())
-                                    .map((group: any) => ({ type: 'group', text: group.notes, groupType: group.type })) || [];
-                                  
-                                  const exerciseNotes = day.workout?.exercises
-                                    ?.flatMap((group: any) => 
-                                      (group.exercises || [])
-                                        .filter((ex: any) => ex.notes && ex.notes.trim())
-                                        .map((ex: any) => ({ type: 'exercise', text: ex.notes, exerciseName: ex.name, groupType: group.type }))
-                                    ) || [];
-                                  
-                                  const allNotes = [...groupNotes, ...exerciseNotes];
-                                  
-                                  if (allNotes.length === 0) return null;
-                                  
-                                  return (
-                                    <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-                                      <div className="space-y-2">
-                                        <h5 className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wide mb-2">
-                                          Coach Notes
-                                        </h5>
-                                        {groupNotes.map((note: any, idx: number) => (
-                                          <div key={`group-note-${idx}`} className="bg-blue-50 dark:bg-blue-900/30 rounded-lg p-2 border-l-4 border-blue-500">
-                                            <p className="text-xs text-blue-800 dark:text-blue-200 font-medium">
-                                              <span className="font-semibold">{note.groupType}:</span> {note.text}
-                                            </p>
-                                          </div>
-                                        ))}
-                                        {exerciseNotes.map((note: any, idx: number) => (
-                                          <div key={`exercise-note-${idx}`} className="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-2 border-l-4 border-gray-400 dark:border-gray-600">
-                                            <p className="text-xs text-gray-700 dark:text-gray-300">
-                                              <span className="font-semibold">{note.exerciseName}:</span> {note.text}
-                                            </p>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </Card>
-                    )}
-
-                    {/* No content message */}
-                    {restDays.length === 0 && workoutDays.length === 0 && (
-                      <Card title="Plan Overview">
-                        <div className="text-center py-8 text-gray-dark dark:text-gray-light">
-                          <p>No workout or rest days found in the active plan.</p>
-                        </div>
-                      </Card>
-                    )}
-
-                    {/* Workout Completions for Fixed Schedule */}
-                    <Card title="Workout Completions">
-                      <div className="space-y-4">
-                        {/* Rest Day Usage Summary */}
-                        {restDays.length > 0 && (
-                          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
-                            <div className="flex items-center gap-3">
-                              <div className="w-8 h-8 bg-green-100 dark:bg-green-900/20 rounded-full flex items-center justify-center">
-                                <svg className="w-4 h-4 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                                </svg>
-                              </div>
-                              <div>
-                                <h3 className="font-medium text-secondary dark:text-alabaster">Rest Day</h3>
-                                <p className="text-sm text-gray-dark dark:text-gray-light">Take time to recover and recharge</p>
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-sm font-medium text-secondary dark:text-alabaster">
-                                {(() => {
-                                  // Count rest day completions for this week
-                                  const restDaysUsed = complianceFetcher.data?.completions?.filter((c: any) => {
-                                    const completionDate = dayjs(c.completed_at).tz(USER_TIMEZONE);
-                                    return completionDate.isAfter(weekStart) && 
-                                           completionDate.isBefore(weekEnd) && 
-                                           isRestCompletion(c);
-                                  }).length || 0;
-                                  
-                                  const restDaysAllowed = activePlan.workoutDaysPerWeek ? 7 - activePlan.workoutDaysPerWeek : 3;
-                                  return `${restDaysUsed} of ${restDaysAllowed} used`;
-                                })()}
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Workout Templates Grid */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                          {workoutDays.map((day, index) => {
-                            // Check if this workout was completed this week
-                            const isCompleted = complianceFetcher.data?.completions?.some((c: any) => {
-                              const completionDate = dayjs(c.completed_at).tz(USER_TIMEZONE);
-                              return completionDate.isAfter(weekStart) && 
-                                     completionDate.isBefore(weekEnd) && 
-                                     isWorkoutCompletion(c);
-                            }) || false;
-
-                            return (
-                              <div
-                                key={`template-${index}`}
-                                className={`bg-white dark:bg-secondary-light/5 rounded-xl border-2 transition-all duration-200 p-4 ${
-                                  isCompleted
-                                    ? "border-green-500 bg-green-50 dark:bg-green-900/20"
-                                    : "border-gray-200 dark:border-gray-700"
-                                }`}
-                              >
-                                <div className="flex items-center justify-between mb-3">
-                                  <div className="flex-1">
-                                    <div className="flex items-center gap-2 mb-1">
-                                      <h4 className="font-semibold text-secondary dark:text-alabaster">
-                                        {day.workout?.title || `${activePlan.title} - ${day.day}`}
-                                      </h4>
-                                      <span className="px-2 py-1 text-xs font-medium bg-primary/10 text-primary rounded-full">
-                                        {day.day}
-                                      </span>
-                                    </div>
-                                    <p className="text-sm text-gray-dark dark:text-gray-light">
-                                      {day.workout?.exercises?.reduce((total: number, group: any) => total + (group.exercises?.length || 0), 0) || 0} exercises • {day.workout?.exercises?.length || 0} groups
-                                    </p>
-                                  </div>
-                                  {isCompleted && (
-                                    <div className="flex-shrink-0">
-                                      <div className="w-6 h-6 bg-green-500 rounded-full flex items-center justify-center">
-                                        <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                                        </svg>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="text-xs text-gray-dark dark:text-gray-light mb-3">
-                                  {isCompleted ? (
-                                    <span className="text-green-600 font-medium">Completed this week</span>
-                                  ) : (
-                                    <span className="text-gray-500">Not completed yet</span>
-                                  )}
-                                </div>
-                                
-                                {/* Coach Notes Section */}
-                                {(() => {
-                                  // Collect all notes from groups and exercises
-                                  const groupNotes = day.workout?.exercises
-                                    ?.filter((group: any) => group.notes && group.notes.trim())
-                                    .map((group: any) => ({ type: 'group', text: group.notes, groupType: group.type })) || [];
-                                  
-                                  const exerciseNotes = day.workout?.exercises
-                                    ?.flatMap((group: any) => 
-                                      (group.exercises || [])
-                                        .filter((ex: any) => ex.notes && ex.notes.trim())
-                                        .map((ex: any) => ({ type: 'exercise', text: ex.notes, exerciseName: ex.name, groupType: group.type }))
-                                    ) || [];
-                                  
-                                  const allNotes = [...groupNotes, ...exerciseNotes];
-                                  
-                                  if (allNotes.length === 0) return null;
-                                  
-                                  return (
-                                    <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
-                                      <div className="space-y-2">
-                                        <h5 className="text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wide mb-2">
-                                          Coach Notes
-                                        </h5>
-                                        {groupNotes.map((note: any, idx: number) => (
-                                          <div key={`group-note-${idx}`} className="bg-blue-50 dark:bg-blue-900/30 rounded-lg p-2 border-l-4 border-blue-500">
-                                            <p className="text-xs text-blue-800 dark:text-blue-200 font-medium">
-                                              <span className="font-semibold">{note.groupType}:</span> {note.text}
-                                            </p>
-                                          </div>
-                                        ))}
-                                        {exerciseNotes.map((note: any, idx: number) => (
-                                          <div key={`exercise-note-${idx}`} className="bg-gray-50 dark:bg-gray-800/50 rounded-lg p-2 border-l-4 border-gray-400 dark:border-gray-600">
-                                            <p className="text-xs text-gray-700 dark:text-gray-300">
-                                              <span className="font-semibold">{note.exerciseName}:</span> {note.text}
-                                            </p>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        {/* No workout templates message */}
-                        {workoutDays.length === 0 && (
-                          <div className="text-center py-8 text-gray-dark dark:text-gray-light">
-                            <p>No workout templates found in the active plan.</p>
-                          </div>
-                        )}
-                      </div>
-                    </Card>
-                  </>
-                );
-              }
-            })()}
-          </div>
-        )}
 
         {viewWorkoutPlan && (
           <ViewWorkoutPlanModal

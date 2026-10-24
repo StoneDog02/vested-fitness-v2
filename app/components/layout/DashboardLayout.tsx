@@ -4,6 +4,9 @@ import { UserRole } from "~/lib/supabase";
 import AccountDrawer from "~/components/ui/AccountDrawer";
 import MenuDrawer from "~/components/ui/MenuDrawer";
 import AnimatedBackground from "~/components/ui/AnimatedBackground";
+import { useVisibleInterval } from "~/hooks/useVisibleInterval";
+
+const UNREAD_POLL_MS = 60_000;
 
 interface NavItem {
   name: string;
@@ -49,35 +52,20 @@ export default function DashboardLayout({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    let ignore = false;
-    async function fetchUnread() {
-      if (!user?.id) return;
+  useVisibleInterval(() => {
+    if (!user?.id) return;
+    void (async () => {
       try {
-        const url =
-          userRole === "client"
-            ? `/api/chat-unread-count?clientId=${user.id}`
-            : "/api/chat-conversations";
-        const response = await fetch(url);
-        if (!ignore && response.ok) {
+        const response = await fetch("/api/chat-unread-count");
+        if (response.ok) {
           const data = await response.json();
-          const count =
-            userRole === "client"
-              ? data.unreadCount
-              : data.totalUnread;
-          setChatUnread((count ?? 0) > 0);
+          setChatUnread((data.unreadCount ?? 0) > 0);
         }
       } catch (error) {
         console.error("Failed to fetch unread count:", error);
       }
-    }
-    fetchUnread();
-    const interval = setInterval(fetchUnread, 10000);
-    return () => {
-      ignore = true;
-      clearInterval(interval);
-    };
-  }, [userRole, user?.id]);
+    })();
+  }, UNREAD_POLL_MS);
 
   const isActive = (path: string) => {
     if (path === "/dashboard") {

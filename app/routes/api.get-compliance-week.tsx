@@ -7,6 +7,7 @@ import {
   WORKOUT_COMPLETION_SELECT,
   completionComplianceValue,
 } from "~/lib/workoutCompletions";
+import { buildLiftHistory, exerciseKey, type LiftHistoryMap } from "~/lib/liftLogs";
 
 export const loader = async ({ request }: { request: Request }) => {
   const url = new URL(request.url);
@@ -81,5 +82,67 @@ export const loader = async ({ request }: { request: Request }) => {
     complianceData.push(completion ? completionComplianceValue(completion) : 0);
   }
 
-  return json({ complianceData, completions });
-}; 
+  const liftHistory = await fetchClientLiftHistory(
+    supabase,
+    clientId,
+    weekStart.format("YYYY-MM-DD"),
+    weekEnd.format("YYYY-MM-DD")
+  );
+
+  return json({ complianceData, completions, liftHistory });
+};
+
+async function fetchClientLiftHistory(
+  supabase: ReturnType<typeof createClient<Database>>,
+  clientId: string,
+  weekStart: string,
+  weekEnd: string
+): Promise<LiftHistoryMap> {
+  const { data: activePlan } = await supabase
+    .from("workout_plans")
+    .select("id")
+    .eq("user_id", clientId)
+    .eq("is_active", true)
+    .eq("is_template", false)
+    .limit(1)
+    .maybeSingle();
+
+  if (!activePlan) return {};
+
+  const { data: days } = await supabase
+    .from("workout_days")
+    .select("id")
+    .eq("workout_plan_id", activePlan.id);
+
+  const dayIds = (days || []).map((day) => day.id);
+  if (dayIds.length === 0) return {};
+
+  const { data: exercises } = await supabase
+    .from("workout_exercises")
+    .select("exercise_name")
+    .in("workout_day_id", dayIds);
+
+  const keys = Array.from(
+    new Set(
+      (exercises || [])
+        .map((exercise) => exerciseKey(exercise.exercise_name || ""))
+        .filter(Boolean)
+    )
+  );
+  if (keys.length === 0) return {};
+
+  const { data, error } = await supabase
+    .from("workout_set_logs")
+    .select("exercise_key, set_number, weight, reps, performed_on")
+    .eq("user_id", clientId)
+    .in("exercise_key", keys)
+    .order("performed_on", { ascending: true })
+    .limit(10000);
+
+  if (error || !data) {
+    console.error("Error loading client lift history:", error);
+    return {};
+  }
+
+  return buildLiftHistory(data, weekStart, weekEnd);
+} 
