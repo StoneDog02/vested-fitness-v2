@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import { json } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import type { Database } from "~/lib/supabase";
 import { extractAuthFromCookie } from "~/lib/supabase";
 import { useFetcher, useLoaderData, Link } from "@remix-run/react";
 import { useUser } from "~/context/UserContext";
 import { useToast } from "~/context/ToastContext";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 interface Supplement {
   id: string;
@@ -88,7 +88,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       if (decoded && typeof decoded === "object" && "sub" in decoded) {
         authId = decoded.sub as string;
       }

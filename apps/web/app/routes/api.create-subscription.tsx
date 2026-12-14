@@ -1,11 +1,11 @@
 import { json } from '@remix-run/node';
 import type { ActionFunctionArgs } from '@remix-run/node';
 import { parse } from 'cookie';
-import jwt from 'jsonwebtoken';
 import { Buffer } from 'buffer';
 import { getOrCreateStripeCustomer, createStripeSubscription , stripe } from '~/utils/stripe.server';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '~/lib/supabase';
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   if (request.method !== 'POST') {
@@ -34,7 +34,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     let authId: string | undefined;
     if (accessToken) {
       try {
-        const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+        const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
         authId =
           decoded && typeof decoded === 'object' && 'sub' in decoded
             ? (decoded.sub as string)

@@ -2,8 +2,8 @@ import { json } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export const action = async ({ request }: { request: Request }) => {
   if (request.method !== "POST") {
@@ -39,7 +39,7 @@ export const action = async ({ request }: { request: Request }) => {
     let authId: string | undefined;
     if (accessToken) {
       try {
-        const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+        const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
         authId =
           decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)

@@ -3,9 +3,9 @@ export type { UserRole, User, Database } from "@kava/shared";
 
 // Replace mock resetPassword with real implementation
 import { createClient } from "@supabase/supabase-js";
-import jwt from "jsonwebtoken";
 import fs from "fs";
 import path from "path";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export const resetPassword = async (
   email: string,
@@ -21,7 +21,7 @@ export const resetPassword = async (
 export const validateAndRefreshToken = async (accessToken: string, refreshToken: string) => {
   try {
     // Decode the access token to check expiration
-    const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+    const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
     if (!decoded || typeof decoded !== "object") {
       return { valid: false, reason: "Invalid token structure" };
     }

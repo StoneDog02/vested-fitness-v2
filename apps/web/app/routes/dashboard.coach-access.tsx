@@ -7,7 +7,6 @@ import { json } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import CheckInHistoryModal from "~/components/coach/CheckInHistoryModal";
 import UpdateHistoryModal from "~/components/coach/UpdateHistoryModal";
@@ -22,6 +21,7 @@ import dayjs from "dayjs";
 import { getCurrentDate } from "@kava/shared";
 import { useToast } from "~/context/ToastContext";
 import { useVisibleInterval } from "~/hooks/useVisibleInterval";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 const PENDING_FORMS_POLL_MS = 60_000;
 
@@ -133,7 +133,7 @@ export const loader = async ({ request }: LoaderFunctionArgs): Promise<Response>
   let authId;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken);
+      const decoded = await verifyAccessToken(accessToken);
       authId = decoded && typeof decoded === "object" && "sub" in decoded
         ? decoded.sub
         : undefined;

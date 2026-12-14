@@ -5,12 +5,12 @@ import DashboardLayout from "~/components/layout/DashboardLayout";
 import { createClient } from "@supabase/supabase-js";
 import type { Database , UserRole } from "~/lib/supabase";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import React from "react";
 import { UserContext } from "~/context/UserContext";
 import { extractAuthFromCookie, validateAndRefreshToken, getSupabaseCookieName } from "~/lib/supabase";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 const PARENT_LOADED_KEY = "kava-dashboard-parent-loaded-at";
 // Access tokens refresh inside a 5-minute expiry window. The parent loader is
@@ -94,7 +94,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         
         // Extract authId from new token
         try {
-          const decoded = jwt.decode(validation.newAccessToken) as Record<string, unknown> | null;
+          const decoded = await verifyAccessToken(validation.newAccessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;
@@ -104,7 +104,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       } else {
         // Token is still valid, extract authId
         try {
-          const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+          const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;

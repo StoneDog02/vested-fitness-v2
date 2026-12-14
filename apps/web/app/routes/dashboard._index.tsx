@@ -10,7 +10,6 @@ import ClientInviteModal from "~/components/coach/ClientInviteModal";
 import React, { useState, useEffect } from "react";
 import { parse } from "cookie";
 import type { LoaderFunction } from "@remix-run/node";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import { useMealCompletion } from "../context/MealCompletionContext";
 import dayjs from "dayjs";
@@ -29,6 +28,7 @@ import {
   isRestCompletion,
   isWorkoutCompletion,
 } from "@kava/shared";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 type LoaderData = {
   clientData?: ClientDashboardData;
@@ -143,7 +143,7 @@ export const loader: LoaderFunction = async ({ request }) => {
         
         // Extract authId from new token
         try {
-          const decoded = jwt.decode(validation.newAccessToken) as Record<string, unknown> | null;
+          const decoded = await verifyAccessToken(validation.newAccessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;
@@ -153,7 +153,7 @@ export const loader: LoaderFunction = async ({ request }) => {
       } else {
         // Token is still valid, extract authId
         try {
-          const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+          const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;

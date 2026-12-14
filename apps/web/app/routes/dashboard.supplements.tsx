@@ -8,7 +8,6 @@ import NABadge from "~/components/ui/NABadge";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import dayjs from "dayjs";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import { parse } from "cookie";
 import { 
@@ -19,6 +18,7 @@ import {
   isToday,
   isFuture 
 } from "@kava/shared";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 // In-memory cache for supplements loader (per user, 30s TTL)
 const supplementsLoaderCache: Record<string, { data: any; expires: number }> = {};
@@ -75,7 +75,7 @@ export const loader: LoaderFunction = async ({ request }) => {
     let authId: string | undefined = undefined;
     if (accessToken) {
       try {
-        const decoded = jwt.decode(accessToken);
+        const decoded = await verifyAccessToken(accessToken);
         authId = decoded && typeof decoded === "object" && "sub" in decoded ? decoded.sub as string : undefined;
       } catch (e) {
         console.error('❌ [LOADER] Error decoding auth token:', e);

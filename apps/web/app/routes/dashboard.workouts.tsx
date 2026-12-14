@@ -10,7 +10,6 @@ import { useLoaderData, useFetcher } from "@remix-run/react";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import dayjs from "dayjs";
 import { 
@@ -33,6 +32,7 @@ import {
   type LiftHistoryMap,
   type PerformedSetDraft,
 } from "@kava/shared";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export const meta: MetaFunction = () => {
   return [
@@ -65,7 +65,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

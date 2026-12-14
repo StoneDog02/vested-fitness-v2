@@ -57,7 +57,7 @@ export async function action({ request }: ActionFunctionArgs) {
     return json({ error: "Day of month (1–28) is required for monthly schedules" }, { status: 400 });
   }
 
-  const authId = getAuthIdFromRequest(request);
+  const authId = await getAuthIdFromRequest(request);
   if (!authId) {
     return json({ error: "Not authenticated" }, { status: 401 });
   }

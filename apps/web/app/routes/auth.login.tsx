@@ -9,8 +9,8 @@ import {
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { getSupabaseCookieName } from "~/lib/supabase";
-import jwt from "jsonwebtoken";
 import { parse } from "cookie";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export const meta: MetaFunction = () => {
   return [
@@ -139,7 +139,7 @@ export const action: ActionFunction = async ({ request }) => {
     
     // Verify the token auth_id matches
     try {
-      const decoded = jwt.decode(signInData.session.access_token) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(signInData.session.access_token) as Record<string, unknown> | null;
       const tokenAuthId = decoded && typeof decoded === "object" && "sub" in decoded ? decoded.sub : undefined;
       console.log("Token auth_id from access_token:", tokenAuthId);
       if (tokenAuthId !== authId) {
