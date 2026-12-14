@@ -11,7 +11,7 @@
     "start": "npm run start -w @kava/web",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "prepare": "husky install",
+    "prepare": "husky install || true",
     "commit": "cz"
   },
   "devDependencies": {
