@@ -3,8 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import type { ActionFunctionArgs } from "@remix-run/node";
 import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 interface IncomingQuestion {
   id?: string;
@@ -68,7 +68,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

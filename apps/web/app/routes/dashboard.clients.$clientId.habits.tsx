@@ -4,7 +4,6 @@ import { useLoaderData, useFetcher, useRevalidator, useParams } from "@remix-run
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import { extractAuthFromCookie, validateAndRefreshToken } from "~/lib/supabase";
 import { getStartOfWeek, USER_TIMEZONE } from "@kava/shared";
@@ -31,6 +30,7 @@ import {
   ChevronRightIcon,
   MagnifyingGlassIcon,
 } from "@heroicons/react/24/outline";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export interface HabitPresetRow {
   id: string;
@@ -106,7 +106,7 @@ export const loader = async ({ params, request }: LoaderFunctionArgs) => {
     const validation = await validateAndRefreshToken(accessToken, refreshToken);
     if (validation.valid) {
       const token = validation.newAccessToken || accessToken;
-      const decoded = jwt.decode(token) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(token) as Record<string, unknown> | null;
       authId = decoded && typeof decoded === "object" && "sub" in decoded ? (decoded.sub as string) : undefined;
     }
   }

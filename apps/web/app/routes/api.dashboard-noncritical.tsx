@@ -3,10 +3,10 @@ import { parse } from "cookie";
 import { extractAuthFromCookie, validateAndRefreshToken } from "~/lib/supabase";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
-import jwt from "jsonwebtoken";
 import dayjs from "dayjs";
 import { getCurrentDate, USER_TIMEZONE } from "@kava/shared";
 import { WORKOUT_COMPLETION_SELECT, isWorkoutCompletion } from "@kava/shared";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 type Activity = {
   id: string;
@@ -32,7 +32,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   let authId: string | undefined;
   try {
     const tokenToDecode = validation.newAccessToken || accessToken;
-    const decoded = jwt.decode(tokenToDecode) as Record<string, unknown> | null;
+    const decoded = verifyAccessToken(tokenToDecode) as Record<string, unknown> | null;
     authId = decoded && typeof decoded === "object" && "sub" in decoded
       ? (decoded.sub as string)
       : undefined;

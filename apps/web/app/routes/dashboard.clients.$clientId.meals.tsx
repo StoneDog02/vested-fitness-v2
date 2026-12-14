@@ -15,13 +15,13 @@ import {
   ChevronRightIcon,
 } from "@heroicons/react/24/outline";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import NABadge from "../components/ui/NABadge";
 import ActivationDateModal from "~/components/coach/ActivationDateModal";
 import { extractAuthFromCookie, validateAndRefreshToken } from "~/lib/supabase";
 import { useToast } from "~/context/ToastContext";
 import { clearMealDraft, flushMealDraft } from "~/utils/coachDraftStorage";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 // Helper function to truncate meal plan descriptions
 const truncateDescription = (description: string, maxLength: number = 50) => {
@@ -141,7 +141,7 @@ export const loader = async ({
         
         // Extract authId from new token
         try {
-          const decoded = jwt.decode(validation.newAccessToken) as Record<string, unknown> | null;
+          const decoded = verifyAccessToken(validation.newAccessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;
@@ -151,7 +151,7 @@ export const loader = async ({
       } else {
         // Token is still valid, extract authId
         try {
-          const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+          const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;
@@ -545,7 +545,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         
         // Extract authId from new token
         try {
-          const decoded = jwt.decode(validation.newAccessToken) as Record<string, unknown> | null;
+          const decoded = verifyAccessToken(validation.newAccessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;
@@ -555,7 +555,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       } else {
         // Token is still valid, extract authId
         try {
-          const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+          const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;

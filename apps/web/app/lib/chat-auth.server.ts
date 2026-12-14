@@ -1,8 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export interface ChatUser {
   id: string;
@@ -33,7 +33,7 @@ export function getAuthIdFromRequest(request: Request): string | undefined {
 
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       if (decoded && typeof decoded === "object" && "sub" in decoded) {
         return decoded.sub as string;
       }
@@ -46,7 +46,7 @@ export function getAuthIdFromRequest(request: Request): string | undefined {
   if (authHeader?.startsWith("Bearer ")) {
     try {
       const token = authHeader.substring(7);
-      const decoded = jwt.decode(token) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(token) as Record<string, unknown> | null;
       if (decoded && typeof decoded === "object" && "sub" in decoded) {
         return decoded.sub as string;
       }

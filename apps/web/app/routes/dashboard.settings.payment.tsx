@@ -5,7 +5,6 @@ import { Link, useLoaderData, useFetcher, useMatches } from "@remix-run/react";
 import Card from "~/components/ui/Card";
 import Button from "~/components/ui/Button";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import { loadStripe } from "@stripe/stripe-js";
@@ -13,6 +12,7 @@ import Modal from "~/components/ui/Modal";
 import { createClient } from "@supabase/supabase-js";
 import { stripe, getBillingHistory } from "~/utils/stripe.server";
 import type { Database } from "~/lib/supabase";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export const meta: MetaFunction = () => {
   return [
@@ -51,7 +51,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

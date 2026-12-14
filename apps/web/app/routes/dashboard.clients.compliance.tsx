@@ -5,11 +5,11 @@ import Tooltip from "~/components/ui/Tooltip";
 import { createClient } from "@supabase/supabase-js";
 import type { LoaderFunction } from "@remix-run/node";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import type { Database } from "~/lib/supabase";
 import { Buffer } from "buffer";
 import { getCurrentDate, getCurrentTimestampISO } from "@kava/shared";
 import { WORKOUT_COMPLETION_SELECT, isWorkoutCompletion } from "@kava/shared";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 // Type for compliance client with separate tracking
 type ComplianceClient = {
@@ -46,7 +46,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

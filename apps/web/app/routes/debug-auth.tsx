@@ -1,10 +1,10 @@
 import { json, type LoaderFunctionArgs } from "@remix-run/node";
 import { useLoaderData } from "@remix-run/react";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { extractAuthFromCookie, getSupabaseCookieName } from "~/lib/supabase";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const cookies = parse(request.headers.get("cookie") || "");
@@ -13,7 +13,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId = decoded && typeof decoded === "object" && "sub" in decoded
         ? (decoded.sub as string)
         : undefined;

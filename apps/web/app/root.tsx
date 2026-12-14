@@ -15,12 +15,12 @@ import { UserContext } from "./context/UserContext";
 import UploadMonitor from "./components/UploadMonitor";
 import { createClient } from "@supabase/supabase-js";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import type { Database } from "~/lib/supabase";
 import type { UserContextType } from "./context/UserContext";
 
 import styles from "./tailwind.css?url";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 // Initialize environment variables
 
@@ -76,7 +76,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   let authId;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken);
+      const decoded = verifyAccessToken(accessToken);
       authId = decoded && typeof decoded === "object" && "sub" in decoded ? decoded.sub : undefined;
     } catch (e) {
       authId = undefined;

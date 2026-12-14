@@ -5,10 +5,10 @@ import { useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import type { LoaderFunction } from "@remix-run/node";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import type { Database } from "~/lib/supabase";
 import { Buffer } from "buffer";
 import { getCurrentDate } from "@kava/shared";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 type ActiveClient = {
   id: string;
@@ -43,7 +43,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

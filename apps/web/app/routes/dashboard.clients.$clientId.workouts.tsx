@@ -19,7 +19,6 @@ import type {
 import ViewWorkoutPlanLibraryModal from "~/components/coach/ViewWorkoutPlanLibraryModal";
 import CoachWeekSchedule from "~/components/coach/CoachWeekSchedule";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import NABadge from "../components/ui/NABadge";
 import { clearWorkoutDraft, flushWorkoutDraft } from "~/utils/coachDraftStorage";
@@ -34,6 +33,7 @@ import type { LiftHistoryMap } from "@kava/shared";
 import dayjs from "dayjs";
 import { useToast } from "~/context/ToastContext";
 import React from "react";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 // Helper function to determine activation status for coaches
 const getActivationStatus = (plan: { isActive: boolean; activatedAt: string | null }) => {
@@ -179,7 +179,7 @@ export const loader = async ({
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)
@@ -537,7 +537,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

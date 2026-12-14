@@ -9,7 +9,6 @@ import { useLoaderData, useFetcher } from "@remix-run/react";
 import { createClient } from "@supabase/supabase-js";
 
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import { useMealCompletion } from "~/context/MealCompletionContext";
 import dayjs from "dayjs";
@@ -22,6 +21,7 @@ import {
   isFuture,
   USER_TIMEZONE 
 } from "@kava/shared";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 // In-memory cache for meals loader (per user, 30s TTL)
 const mealsLoaderCache: Record<string, { data: any; expires: number }> = {};
@@ -56,7 +56,7 @@ export const loader: LoaderFunction = async ({ request }) => {
     let authId;
     if (accessToken) {
       try {
-        const decoded = jwt.decode(accessToken);
+        const decoded = verifyAccessToken(accessToken);
         authId = decoded && typeof decoded === "object" && "sub" in decoded ? decoded.sub : undefined;
       } catch (e) {
         // Handle JWT decode error silently

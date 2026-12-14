@@ -2,9 +2,9 @@ import { json, type ActionFunction } from "@remix-run/node";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { resetPassword, type Database } from "~/lib/supabase";
 import { parse } from "cookie";
-import jwt from "jsonwebtoken";
 import { Buffer } from "buffer";
 import { getCurrentTimestampISO } from "@kava/shared";
+import { verifyAccessToken } from "~/lib/verifyJwt.server";
 
 function generateTempPassword() {
   return Math.random().toString(36).slice(-12) + "Aa1!";
@@ -77,7 +77,7 @@ export const action: ActionFunction = async ({ request }) => {
     // Decode the JWT to get the coach's auth ID
     let coachAuthId: string;
     try {
-      const decoded = jwt.decode(accessToken) as Record<string, unknown> | null;
+      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
       coachAuthId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)
