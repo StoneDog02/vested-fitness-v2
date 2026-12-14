@@ -1,5 +1,4 @@
 import { json, type LoaderFunctionArgs } from "@remix-run/node";
-import { parse } from "cookie";
 import { extractAuthFromCookie, validateAndRefreshToken } from "~/lib/supabase";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
@@ -7,6 +6,7 @@ import dayjs from "dayjs";
 import { getCurrentDate, USER_TIMEZONE } from "@kava/shared";
 import { WORKOUT_COMPLETION_SELECT, isWorkoutCompletion } from "@kava/shared";
 import { verifyAccessToken } from "~/lib/verifyJwt.server";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 type Activity = {
   id: string;
@@ -16,7 +16,7 @@ type Activity = {
 };
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const cookies = parse(request.headers.get("cookie") || "");
+  const cookies = getRequestCookies(request);
   const { accessToken, refreshToken } = extractAuthFromCookie(cookies);
   
   if (!accessToken) {

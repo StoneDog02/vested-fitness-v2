@@ -1,11 +1,11 @@
 import { json, type ActionFunctionArgs } from "@remix-run/node";
-import { parse } from "cookie";
 import { Buffer } from "buffer";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { stripe, getOrCreateStripeCustomer } from "~/utils/stripe.server";
 import dayjs from "dayjs";
 import { verifyAccessToken } from "~/lib/verifyJwt.server";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 export async function action({ request }: ActionFunctionArgs) {
   if (request.method !== "POST") {
@@ -14,7 +14,7 @@ export async function action({ request }: ActionFunctionArgs) {
 
   try {
     // Get coach from auth cookie
-    const cookies = parse(request.headers.get("cookie") || "");
+    const cookies = getRequestCookies(request);
     const supabaseAuthCookieKey = Object.keys(cookies).find(
       (key) => key.startsWith("sb-") && key.endsWith("-auth-token")
     );

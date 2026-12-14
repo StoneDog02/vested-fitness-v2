@@ -2,7 +2,6 @@ import { json } from "@remix-run/node";
 import type { LoaderFunction } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
-import { parse } from "cookie";
 import { Buffer } from "buffer";
 import { parseUserDate } from "@kava/shared";
 import {
@@ -11,6 +10,7 @@ import {
   isRestCompletion,
 } from "@kava/shared";
 import { verifyAccessToken } from "~/lib/verifyJwt.server";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 // New simplified workout week API using the v2 structure
 export const loader: LoaderFunction = async ({ request }) => {
@@ -22,7 +22,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   }
 
   // Get user authentication
-  const cookies = parse(request.headers.get("cookie") || "");
+  const cookies = getRequestCookies(request);
   const supabaseAuthCookieKey = Object.keys(cookies).find(
     (key) => key.startsWith("sb-") && key.endsWith("-auth-token")
   );

@@ -2,10 +2,10 @@ import { json } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import type { ActionFunctionArgs } from "@remix-run/node";
 import type { Database } from "~/lib/supabase";
-import { parse } from "cookie";
 import { Buffer } from "buffer";
 import { Resend } from "resend";
 import { verifyAccessToken } from "~/lib/verifyJwt.server";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 // Create a Resend instance
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -25,7 +25,7 @@ export async function action({ request }: ActionFunctionArgs) {
   }
 
   // Get user from auth cookie
-  const cookies = parse(request.headers.get("cookie") || "");
+  const cookies = getRequestCookies(request);
   const supabaseAuthCookieKey = Object.keys(cookies).find(
     (key) => key.startsWith("sb-") && key.endsWith("-auth-token")
   );

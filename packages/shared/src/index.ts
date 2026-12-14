@@ -8,3 +8,5 @@ export * from "./liftLogs";
 export * from "./workoutCompletions";
 export * from "./checkInFormConstants";
 export * from "./checkInFormUtils";
+export * from "./api-types";
+export * from "./api-client";

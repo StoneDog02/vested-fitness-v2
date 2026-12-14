@@ -2,9 +2,9 @@ import { json } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import type { Database } from "~/lib/supabase";
-import { parse } from "cookie";
 import { Buffer } from "buffer";
 import { verifyAccessToken } from "~/lib/verifyJwt.server";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const supabase = createClient<Database>(
@@ -13,7 +13,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   );
 
   // Get user from auth cookie
-  const cookies = parse(request.headers.get("cookie") || "");
+  const cookies = getRequestCookies(request);
   const supabaseAuthCookieKey = Object.keys(cookies).find(
     (key) => key.startsWith("sb-") && key.endsWith("-auth-token")
   );
