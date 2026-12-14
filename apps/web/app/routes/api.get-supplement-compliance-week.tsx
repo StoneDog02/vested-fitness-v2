@@ -1,4 +1,5 @@
 import { json } from "@remix-run/node";
+import { getChatUserFromRequest, canAccessClientData } from "~/lib/chat-auth.server";
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
@@ -17,6 +18,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   if (!weekStartParam || !clientIdParam) {
     return json({ error: "Missing weekStart or clientId parameter" }, { status: 400 });
+  }
+
+  const caller = await getChatUserFromRequest(request);
+  if (!caller) {
+    return json({ error: "Not authenticated" }, { status: 401 });
   }
 
   // Find client by slug or id (parallel)
@@ -39,6 +45,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
   
   const clientId = client.id;
+  if (!(await canAccessClientData(caller, clientId))) {
+    return json({ error: "Access denied" }, { status: 403 });
+  }
   const clientSignupDate = dayjs(client.created_at).tz(USER_TIMEZONE).startOf("day");
 
 

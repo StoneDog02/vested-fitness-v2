@@ -2,32 +2,51 @@ import { json, ActionFunctionArgs, LoaderFunctionArgs } from "@remix-run/node";
 import { Resend } from "resend";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
+import { randomBytes } from "node:crypto";
 import { getCurrentTimestampISO } from "@kava/shared";
+import { getChatUserFromRequest } from "~/lib/chat-auth.server";
 
 // Create a Resend instance
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 // Generate a unique invitation code
 function generateInviteCode(): string {
-  return (
-    Math.random().toString(36).substring(2, 15) +
-    Math.random().toString(36).substring(2, 15)
-  );
+  // Cryptographically random, so codes can't be guessed.
+  return randomBytes(24).toString("hex");
+}
+
+// Names are typed by users and end up inside an HTML email, so escape them.
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 export async function action({ request }: ActionFunctionArgs) {
+  // Only a logged-in coach may send invitations, and only on their own behalf.
+  const user = await getChatUserFromRequest(request);
+  if (!user) {
+    return json({ error: "Not authenticated", success: false }, { status: 401 });
+  }
+  if (user.role !== "coach") {
+    return json({ error: "Only coaches can invite clients", success: false }, { status: 403 });
+  }
+
   // Parse the form data
   const formData = await request.formData();
   const email = formData.get("email")?.toString();
   const name = formData.get("name")?.toString();
-  const coach_id = formData.get("coach_id")?.toString();
+  const coach_id = user.id; // never trust a coach_id sent by the browser
   const plan_price_id = formData.get("plan_price_id")?.toString();
 
   // Validate the form data
-  if (!email || !name || !coach_id) {
+  if (!email || !name) {
     return json(
       {
-        error: "Email, name, and coach_id are required",
+        error: "Email and name are required",
         success: false,
       },
       { status: 400 }
@@ -81,7 +100,7 @@ export async function action({ request }: ActionFunctionArgs) {
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #22c55e;">Welcome to Kava Training!</h2>
-          <p>Hello ${name},</p>
+          <p>Hello ${escapeHtml(name)},</p>
           <p>You've been invited to join Kava Training as a client. Your coach is ready to help you achieve your fitness goals!</p>
           <p>To get started, click the button below to create your account:</p>
           <a href="${signupUrl}" style="display: inline-block; background-color: #22c55e; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 16px 0; font-weight: bold;">

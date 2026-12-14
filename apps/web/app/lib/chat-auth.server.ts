@@ -106,6 +106,19 @@ export async function verifyCoachOwnsClient(
   return !!data;
 }
 
+/**
+ * True if `user` may read/act on `clientId`'s data: the client themselves,
+ * or the coach that client belongs to.
+ */
+export async function canAccessClientData(
+  user: ChatUser,
+  clientId: string
+): Promise<boolean> {
+  if (user.id === clientId) return true;
+  if (user.role === "coach") return verifyCoachOwnsClient(user.id, clientId);
+  return false;
+}
+
 export async function verifyGroupAccess(
   user: ChatUser,
   groupId: string

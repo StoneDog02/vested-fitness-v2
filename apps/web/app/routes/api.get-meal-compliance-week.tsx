@@ -1,4 +1,5 @@
 import { json } from "@remix-run/node";
+import { getChatUserFromRequest, canAccessClientData } from "~/lib/chat-auth.server";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import dayjs from "dayjs";
@@ -11,6 +12,14 @@ export const loader = async ({ request }: { request: Request }) => {
 
   if (!weekStartParam || !clientId) {
     return json({ error: "Missing required parameters" }, { status: 400 });
+  }
+
+  const caller = await getChatUserFromRequest(request);
+  if (!caller) {
+    return json({ error: "Not authenticated" }, { status: 401 });
+  }
+  if (!(await canAccessClientData(caller, clientId))) {
+    return json({ error: "Access denied" }, { status: 403 });
   }
 
   const supabase = createClient<Database>(

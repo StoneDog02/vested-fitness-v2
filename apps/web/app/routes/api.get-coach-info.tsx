@@ -1,7 +1,7 @@
 import { json } from "@remix-run/node";
 import type { LoaderFunction } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
-import { parse } from "cookie";
+import { getChatUserFromRequest } from "~/lib/chat-auth.server";
 
 export const loader: LoaderFunction = async ({ request }) => {
   const url = new URL(request.url);
@@ -9,6 +9,15 @@ export const loader: LoaderFunction = async ({ request }) => {
 
   if (!coachId) {
     return json({ error: "Coach ID is required" }, { status: 400 });
+  }
+
+  // Only the coach themselves, or a client of that coach, may look this up.
+  const user = await getChatUserFromRequest(request);
+  if (!user) {
+    return json({ error: "Not authenticated" }, { status: 401 });
+  }
+  if (user.id !== coachId && user.coach_id !== coachId) {
+    return json({ error: "Access denied" }, { status: 403 });
   }
 
   const supabase = createClient(
