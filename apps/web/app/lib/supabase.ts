@@ -21,7 +21,7 @@ export const resetPassword = async (
 export const validateAndRefreshToken = async (accessToken: string, refreshToken: string) => {
   try {
     // Decode the access token to check expiration
-    const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+    const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
     if (!decoded || typeof decoded !== "object") {
       return { valid: false, reason: "Invalid token structure" };
     }

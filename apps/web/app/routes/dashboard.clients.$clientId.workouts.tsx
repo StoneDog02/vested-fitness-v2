@@ -179,7 +179,7 @@ export const loader = async ({
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)
@@ -537,7 +537,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   let authId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

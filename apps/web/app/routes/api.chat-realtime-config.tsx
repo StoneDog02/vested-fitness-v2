@@ -26,7 +26,7 @@ function getAccessTokenFromRequest(request: Request): string | undefined {
 }
 
 export async function loader({ request }: LoaderFunctionArgs) {
-  const authId = getAuthIdFromRequest(request);
+  const authId = await getAuthIdFromRequest(request);
   if (!authId) {
     return json({ error: "Not authenticated" }, { status: 401 });
   }

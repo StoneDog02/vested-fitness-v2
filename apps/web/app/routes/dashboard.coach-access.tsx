@@ -133,7 +133,7 @@ export const loader = async ({ request }: LoaderFunctionArgs): Promise<Response>
   let authId;
   if (accessToken) {
     try {
-      const decoded = verifyAccessToken(accessToken);
+      const decoded = await verifyAccessToken(accessToken);
       authId = decoded && typeof decoded === "object" && "sub" in decoded
         ? decoded.sub
         : undefined;

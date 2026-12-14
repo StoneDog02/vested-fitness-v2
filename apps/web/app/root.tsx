@@ -76,7 +76,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   let authId;
   if (accessToken) {
     try {
-      const decoded = verifyAccessToken(accessToken);
+      const decoded = await verifyAccessToken(accessToken);
       authId = decoded && typeof decoded === "object" && "sub" in decoded ? decoded.sub : undefined;
     } catch (e) {
       authId = undefined;

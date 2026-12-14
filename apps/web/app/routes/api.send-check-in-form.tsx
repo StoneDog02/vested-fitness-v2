@@ -32,7 +32,7 @@ export async function action({ request }: ActionFunctionArgs) {
     return json({ error: "Form ID and Client ID are required" }, { status: 400 });
   }
 
-  const authId = getAuthIdFromRequest(request);
+  const authId = await getAuthIdFromRequest(request);
   if (!authId) {
     return json({ error: "Not authenticated" }, { status: 401 });
   }

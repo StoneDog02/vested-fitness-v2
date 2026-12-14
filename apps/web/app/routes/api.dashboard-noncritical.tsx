@@ -32,7 +32,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
   let authId: string | undefined;
   try {
     const tokenToDecode = validation.newAccessToken || accessToken;
-    const decoded = verifyAccessToken(tokenToDecode) as Record<string, unknown> | null;
+    const decoded = await verifyAccessToken(tokenToDecode) as Record<string, unknown> | null;
     authId = decoded && typeof decoded === "object" && "sub" in decoded
       ? (decoded.sub as string)
       : undefined;

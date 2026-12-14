@@ -77,7 +77,7 @@ export const action: ActionFunction = async ({ request }) => {
     // Decode the JWT to get the coach's auth ID
     let coachAuthId: string;
     try {
-      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       coachAuthId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

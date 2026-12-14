@@ -14,7 +14,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     return json({ error: "clientId is required" }, { status: 400 });
   }
 
-  const authId = getAuthIdFromRequest(request);
+  const authId = await getAuthIdFromRequest(request);
   if (!authId) {
     return json({ error: "Not authenticated" }, { status: 401 });
   }

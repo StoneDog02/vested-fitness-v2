@@ -56,7 +56,7 @@ export const loader: LoaderFunction = async ({ request }) => {
     let authId;
     if (accessToken) {
       try {
-        const decoded = verifyAccessToken(accessToken);
+        const decoded = await verifyAccessToken(accessToken);
         authId = decoded && typeof decoded === "object" && "sub" in decoded ? decoded.sub : undefined;
       } catch (e) {
         // Handle JWT decode error silently

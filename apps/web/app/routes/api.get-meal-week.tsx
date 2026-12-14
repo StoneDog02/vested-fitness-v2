@@ -43,7 +43,7 @@ export const loader: LoaderFunction = async ({ request }) => {
   let userId: string | undefined;
   if (accessToken) {
     try {
-      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       userId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

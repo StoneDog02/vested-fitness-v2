@@ -139,7 +139,7 @@ export const action: ActionFunction = async ({ request }) => {
     
     // Verify the token auth_id matches
     try {
-      const decoded = verifyAccessToken(signInData.session.access_token) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(signInData.session.access_token) as Record<string, unknown> | null;
       const tokenAuthId = decoded && typeof decoded === "object" && "sub" in decoded ? decoded.sub : undefined;
       console.log("Token auth_id from access_token:", tokenAuthId);
       if (tokenAuthId !== authId) {

@@ -94,7 +94,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         
         // Extract authId from new token
         try {
-          const decoded = verifyAccessToken(validation.newAccessToken) as Record<string, unknown> | null;
+          const decoded = await verifyAccessToken(validation.newAccessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;
@@ -104,7 +104,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       } else {
         // Token is still valid, extract authId
         try {
-          const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+          const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
           authId = decoded && typeof decoded === "object" && "sub" in decoded
             ? (decoded.sub as string)
             : undefined;

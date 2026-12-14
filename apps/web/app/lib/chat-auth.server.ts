@@ -12,7 +12,7 @@ export interface ChatUser {
   avatar_url: string | null;
 }
 
-export function getAuthIdFromRequest(request: Request): string | undefined {
+export async function getAuthIdFromRequest(request: Request): Promise<string | undefined> {
   const cookies = parse(request.headers.get("cookie") || "");
   const supabaseAuthCookieKey = Object.keys(cookies).find(
     (key) => key.startsWith("sb-") && key.endsWith("-auth-token")
@@ -33,7 +33,7 @@ export function getAuthIdFromRequest(request: Request): string | undefined {
 
   if (accessToken) {
     try {
-      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       if (decoded && typeof decoded === "object" && "sub" in decoded) {
         return decoded.sub as string;
       }
@@ -46,7 +46,7 @@ export function getAuthIdFromRequest(request: Request): string | undefined {
   if (authHeader?.startsWith("Bearer ")) {
     try {
       const token = authHeader.substring(7);
-      const decoded = verifyAccessToken(token) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(token) as Record<string, unknown> | null;
       if (decoded && typeof decoded === "object" && "sub" in decoded) {
         return decoded.sub as string;
       }
@@ -68,7 +68,7 @@ export function createServiceClient() {
 export async function getChatUserFromRequest(
   request: Request
 ): Promise<ChatUser | null> {
-  const authId = getAuthIdFromRequest(request);
+  const authId = await getAuthIdFromRequest(request);
   if (!authId) return null;
 
   const supabase = createServiceClient();

@@ -46,7 +46,7 @@ export const action: ActionFunction = async ({ request }) => {
     // Decode the JWT to get the user's auth ID
     let authId: string;
     try {
-      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId =
         decoded && typeof decoded === "object" && "sub" in decoded
           ? (decoded.sub as string)

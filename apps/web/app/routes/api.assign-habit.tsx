@@ -28,7 +28,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
     let authId: string | undefined;
     if (accessToken) {
-      const decoded = verifyAccessToken(accessToken) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(accessToken) as Record<string, unknown> | null;
       authId = decoded && typeof decoded === "object" && "sub" in decoded ? (decoded.sub as string) : undefined;
     }
     if (!authId) return json({ error: "Unauthorized" }, { status: 401 });

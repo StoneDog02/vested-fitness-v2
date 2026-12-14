@@ -106,7 +106,7 @@ export const loader = async ({ params, request }: LoaderFunctionArgs) => {
     const validation = await validateAndRefreshToken(accessToken, refreshToken);
     if (validation.valid) {
       const token = validation.newAccessToken || accessToken;
-      const decoded = verifyAccessToken(token) as Record<string, unknown> | null;
+      const decoded = await verifyAccessToken(token) as Record<string, unknown> | null;
       authId = decoded && typeof decoded === "object" && "sub" in decoded ? (decoded.sub as string) : undefined;
     }
   }
