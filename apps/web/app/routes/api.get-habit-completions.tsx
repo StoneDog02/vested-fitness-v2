@@ -2,9 +2,9 @@ import { json } from "@remix-run/node";
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
-import { parse } from "cookie";
 import { Buffer } from "buffer";
 import { verifyAccessToken } from "~/lib/verifyJwt.server";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   try {
@@ -17,7 +17,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       return json({ error: "startDate and endDate are required" }, { status: 400 });
     }
 
-    const cookies = parse(request.headers.get("cookie") || "");
+    const cookies = getRequestCookies(request);
     const supabaseAuthCookieKey = Object.keys(cookies).find(
       (key) => key.startsWith("sb-") && key.endsWith("-auth-token")
     );

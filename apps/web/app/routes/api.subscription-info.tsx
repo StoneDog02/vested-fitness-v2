@@ -1,13 +1,13 @@
 import { json, type ActionFunctionArgs, type LoaderFunctionArgs } from "@remix-run/node";
-import { parse } from "cookie";
 import { extractAuthFromCookie } from "~/lib/supabase";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
 import { getBillingHistory, getCurrentOpenInvoice } from "~/utils/stripe.server";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   try {
-    const cookies = parse(request.headers.get("cookie") || "");
+    const cookies = getRequestCookies(request);
     const { accessToken } = extractAuthFromCookie(cookies);
     if (!accessToken) return json({ error: "unauthorized" }, { status: 401 });
 

@@ -1,10 +1,10 @@
 import { json } from "@remix-run/node";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "~/lib/supabase";
-import { parse } from "cookie";
 import { Buffer } from "buffer";
 import { getCurrentDateISO } from "@kava/shared";
 import { verifyAccessToken } from "~/lib/verifyJwt.server";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 function getDatesInRange(start: string, end: string): string[] {
   const dates = [];
@@ -31,7 +31,7 @@ export const loader = async ({ request }: { request: Request }) => {
     process.env.SUPABASE_SERVICE_KEY!
   );
   // Get user from cookie
-  const cookies = parse(request.headers.get("cookie") || "");
+  const cookies = getRequestCookies(request);
   const supabaseAuthCookieKey = Object.keys(cookies).find(
     (key) => key.startsWith("sb-") && key.endsWith("-auth-token")
   );

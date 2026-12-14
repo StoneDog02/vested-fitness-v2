@@ -1,11 +1,11 @@
 import { json } from "@remix-run/node";
 import type { LoaderFunctionArgs } from "@remix-run/node";
 import { getAuthIdFromRequest } from "~/lib/chat-auth.server";
-import { parse } from "cookie";
 import { Buffer } from "buffer";
+import { getRequestCookies } from "~/lib/request-auth.server";
 
 function getAccessTokenFromRequest(request: Request): string | undefined {
-  const cookies = parse(request.headers.get("cookie") || "");
+  const cookies = getRequestCookies(request);
   const supabaseAuthCookieKey = Object.keys(cookies).find(
     (key) => key.startsWith("sb-") && key.endsWith("-auth-token")
   );
